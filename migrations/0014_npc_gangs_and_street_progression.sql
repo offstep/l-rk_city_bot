@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS player_street_progress (
  last_job_at TIMESTAMPTZ NULL,
  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS player_npc_gangs (
+ player_id BIGINT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+ gang_id TEXT NOT NULL REFERENCES npc_gangs(id) ON DELETE RESTRICT,
+ member_rank TEXT NOT NULL DEFAULT 'recruit' CHECK (member_rank IN ('recruit','member','lieutenant','leader')),
+ joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE IF NOT EXISTS gang_recruitment_offers (
  id BIGSERIAL PRIMARY KEY,
  player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
