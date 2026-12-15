@@ -3,7 +3,7 @@ import { config } from "./config.js";
 import { cityCommand, helpCommand, newsCommand, profileCommand, startCommand } from "./commands.js";
 
 export const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN, {
-  handlerTimeout: 9_000
+  handlerTimeout: 8_000
 });
 
 bot.start(startCommand);
