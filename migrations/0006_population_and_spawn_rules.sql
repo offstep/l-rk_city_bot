@@ -30,5 +30,5 @@ WITH seed AS (
  )
 )
 INSERT INTO npc_characters(id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,spawn_district,rare,spawn_weight,schedule_start_hour,schedule_end_hour)
-SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,spawn_district,rare,spawn_weight,substring(active_hours from '^[0-9]{2}')::smallint,substring(active_hours from '–([0-9]{2})')::smallint FROM seed
+SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,CASE spawn_district WHEN 'industrial-zone' THEN 'industrial' WHEN 'old-harbor' THEN 'harbor' WHEN 'neon-heights' THEN 'central' WHEN 'financial-district' THEN 'central' WHEN 'downtown' THEN 'central' WHEN 'black-alley' THEN 'underground' ELSE spawn_district END,rare,spawn_weight,substring(active_hours from '^[0-9]{2}')::smallint,substring(active_hours from '–([0-9]{2})')::smallint FROM seed
 ON CONFLICT(id) DO NOTHING;
