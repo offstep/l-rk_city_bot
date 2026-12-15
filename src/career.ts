@@ -48,7 +48,7 @@ export async function maybeCareerOffer(ctx:Context){
 
 export async function careerCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const action=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/)[1]?.toLowerCase();
+ const action=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/)[1]?.toLowerCase();
  if(action==="quit"){
   const r=await pool.query<{business_id:string;business_name:string;salary:string}>("UPDATE business_employees e SET status='resigned' FROM city_businesses b WHERE e.business_id=b.id AND e.player_id=$1 AND e.status='active' RETURNING e.business_id,b.name business_name,e.salary::text",[p.id]);
   if(!r.rows[0]){await ctx.reply("Tu n'occupes actuellement aucun poste.");return;}
