@@ -134,10 +134,11 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const e=result.rows[0];
  if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
  if(e.status!=="open"){await ctx.answerCbQuery("Cette conversation est déjà terminée.",{show_alert:true});return;}
- const skill=action==="talk"?e.charisma+e.intelligence:action==="recruit"?e.intelligence+e.discipline+e.reputation: e.charisma+e.street_smarts+e.reputation;
+ const skill=action==="talk"?e.charisma+e.intelligence:action==="recruit"?e.intelligence+e.discipline+e.leadership+e.reputation:e.charisma+e.negotiation+e.street_smarts+e.reputation;
+ const indifferent=/indiff|détaché|desinteresse|désintéressé|pragmatique/.test(e.temperament.toLowerCase());
  const threshold=action==="talk"?20:action==="recruit"?35:30;
- const score=skill+Math.min(30,e.level*2)+Math.floor(Math.random()*25);
- const hostile=e.category==="underworld"&&e.reputation<5&&Math.random()<0.2;
+ const score=(indifferent?25:skill)+Math.min(30,e.level*2)+Math.floor(Math.random()*25);
+ const hostile=((e.category==="underworld"&&e.reputation<5)||/violent|agressif|hostile/.test(e.temperament.toLowerCase()))&&Math.random()<0.2;
  let outcome:string;let delta=0;let extra="";
  if(hostile){
   outcome="Refus brutal";delta=-2;extra="Deux silhouettes te barrent le passage. L'une pose la main sur son arme : « Tu as entendu. Dégage avant que ça tourne mal. »";
