@@ -24,7 +24,10 @@ See `.env.example`.
 Apply SQL files in `migrations/` in numeric order before deploying code that depends on them.
 
 - `0001_init.sql` — players, districts, world state, events and actions.
-- `0002_telegram_update_deduplication.sql` — idempotent webhook update tracking.\n- `0003_playable_city.sql` — city economy and player assets.\n- `0004_npc_world.sql` — persistent NPC profiles and interaction history.
+- `0002_telegram_update_deduplication.sql` — idempotent webhook update tracking.
+- `0003_playable_city.sql` — city economy and player assets.
+- `0004_npc_world.sql` — persistent NPC profiles and interaction history.
+- `0005_npc_economy.sql` — NPC wealth, reputation and evolving fortunes.
 
 ## Local development
 
@@ -55,7 +58,16 @@ The root URL performs a real database health check and returns HTTP 503 if Postg
 - `/profile` — player statistics
 - `/city` — city districts
 - `/news` — active world events
-- `/npc` — NPC roster\n- `/npc nyx` — open an NPC dossier\n- `/npc agenda` — published presence windows\n- `/npc` — NPC roster\n- `/npc nyx` — open an NPC dossier\n- `/npc agenda` — published presence windows\n- `/help` — command guide
+- `/npc` — NPC roster
+- `/npc nyx` — open an NPC dossier
+- `/npc agenda` — published presence windows
+- `/npc` — NPC roster
+- `/npc nyx` — open an NPC dossier
+- `/npc agenda` — published presence windows
+- `/npc` — NPC roster
+- `/npc nyx` — open an NPC dossier
+- `/npc agenda` — published presence windows
+- `/help` — command guide
 
 ## Quality checks
 
