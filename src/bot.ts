@@ -1,4 +1,5 @@
 import { Telegraf } from "telegraf";
+import { npcCommand, maybeNpcIntervention } from "./npc.js";
 import { config } from "./config.js";
 import {
  bankCommand,businessesCommand,cityCommand,dailyCommand,helpCommand,intelCommand,
@@ -12,20 +13,21 @@ bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
 bot.command("profile",profileCommand);
 bot.command("bank",bankCommand);
-bot.command("daily",dailyCommand);
-bot.command("work",workCommand);
+bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
+bot.command("work",async ctx=>{await workCommand(ctx);await maybeNpcIntervention(ctx,"work");});
 bot.command("city",cityCommand);
-bot.command("travel",travelCommand);
+bot.command("travel",async ctx=>{await travelCommand(ctx);await maybeNpcIntervention(ctx,"travel");});
 bot.command("top",leaderboardCommand);
 bot.command("businesses",businessesCommand);
-bot.command("invest",investCommand);
+bot.command("invest",async ctx=>{await investCommand(ctx);await maybeNpcIntervention(ctx,"invest");});
 bot.command("market",marketCommand);
-bot.command("buy",ctx=>tradeCommand(ctx,"buy"));
-bot.command("sell",ctx=>tradeCommand(ctx,"sell"));
+bot.command("buy",async ctx=>{await tradeCommand(ctx,"buy");await maybeNpcIntervention(ctx,"buy");});
+bot.command("sell",async ctx=>{await tradeCommand(ctx,"sell");await maybeNpcIntervention(ctx,"sell");});
 bot.command("portfolio",portfolioCommand);
 bot.command("missions",missionsCommand);
 bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
+bot.command("npc",npcCommand);
 
 bot.action("menu:profile",async ctx=>{await ctx.answerCbQuery();await profileCommand(ctx);});
 bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
