@@ -10,7 +10,7 @@ const money = (v: string | number | bigint) => `${formatInteger(v)} ₡`;
 const safe = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const head = (emoji: string, name: string) => `<b>${emoji}  ${name.toUpperCase()}</b>\n<code>${bar}</code>`;
 const pause = (ms:number) => new Promise(resolve=>setTimeout(resolve,ms));
-async function animatedReveal(ctx:Context,frames:string[],finalText:string,extra:Record<string,unknown>={}){
+async function animatedReveal(ctx:Context,frames:string[],finalText:string,extra:any={}){
  const sent=await ctx.reply(frames[0]??"⏳ Chargement…",{parse_mode:"HTML"});
  for(const frame of frames.slice(1)){
   await pause(260);
