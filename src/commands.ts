@@ -2,13 +2,13 @@ import type { Context } from "telegraf";
 import { Markup } from "telegraf";
 import type { PoolClient } from "pg";
 import { pool } from "./db.js";
-import { formatInteger } from "./format.js";
+import { formatInteger, uiHeader, UI_RULE } from "./format.js";
 import { refreshTitles } from "./titles.js";
 
-const bar = "━━━━━━━━━━━━━━━━━━━━";
+const bar = UI_RULE;
 const money = (v: string | number | bigint) => `${formatInteger(v)} ₡`;
 const safe = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const head = (emoji: string, name: string) => `<b>${emoji}  ${name.toUpperCase()}</b>\n<code>${bar}</code>`;
+const head = (emoji: string, name: string) => uiHeader(emoji,name);
 const pause = (ms:number) => new Promise(resolve=>setTimeout(resolve,ms));
 async function animatedReveal(ctx:Context,frames:string[],finalText:string,extra:any={}){
  const sent=await ctx.reply(frames[0]??"⏳ Chargement…",{parse_mode:"HTML"});
