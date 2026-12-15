@@ -30,7 +30,7 @@ export async function organizationCommand(ctx:Context){
 export async function organizationsCommand(ctx:Context){
  const r=await pool.query<{id:string;name:string;organization_type:string;description:string;treasury:string;reputation:number;founder:string;members:string}>("SELECT o.id,o.name,o.organization_type,o.description,o.treasury::text,o.reputation,p.display_name founder,COUNT(m.player_id)::text members FROM player_organizations o JOIN players p ON p.id=o.founder_player_id LEFT JOIN organization_members m ON m.organization_id=o.id GROUP BY o.id,p.display_name ORDER BY o.reputation DESC,o.created_at");
  const lines=r.rows.map(o=>"<b>#"+o.id+" · "+esc(o.name)+"</b>\n"+esc(o.organization_type)+" · Fondateur : "+esc(o.founder)+"\nMembres : "+o.members+" · Réputation : "+o.reputation+"/100 · Trésorerie : "+money(o.treasury)+"\n"+esc(o.description));
- await ctx.reply("<b>🏴 ORGANISATIONS DE LÜRK CITY</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n"+(lines.join("\n\n")||"Aucune organisation fondée.\n/org create gang | Nom | Description"),{parse_mode:"HTML"});
+ await ctx.reply("<b>🏴 ORGANISATIONS DE LÜRK CITY</b>\n<code>────────────────────</code>\n\n"+(lines.join("\n\n")||"Aucune organisation fondée.\n/org create gang | Nom | Description"),{parse_mode:"HTML"});
 }
 export async function foundInstitutionCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
@@ -49,5 +49,5 @@ export async function foundInstitutionCommand(ctx:Context){
 export async function institutionsCommand(ctx:Context){
  const r=await pool.query<{id:string;name:string;institution_type:string;description:string;capital:string;reputation:number;owner:string;district:string|null}>("SELECT i.id,i.name,i.institution_type,i.description,i.capital::text,i.reputation,p.display_name owner,d.name district FROM city_institutions i JOIN players p ON p.id=i.owner_player_id LEFT JOIN districts d ON d.id=i.district_id WHERE i.status='active' ORDER BY i.reputation DESC,i.created_at");
  const lines=r.rows.map(i=>"<b>#"+i.id+" · "+esc(i.name)+"</b>\n"+esc(i.institution_type)+" · Propriétaire : "+esc(i.owner)+"\nCapital : "+money(i.capital)+" · Réputation : "+i.reputation+"/100 · "+esc(i.district??"Ville")+"\n"+esc(i.description));
- await ctx.reply("<b>🏛️ INSTITUTIONS PRIVÉES</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n"+(lines.join("\n\n")||"Aucune institution fondée par les joueurs.\n/found pour en créer une."),{parse_mode:"HTML"});
+ await ctx.reply("<b>🏛️ INSTITUTIONS PRIVÉES</b>\n<code>────────────────────</code>\n\n"+(lines.join("\n\n")||"Aucune institution fondée par les joueurs.\n/found pour en créer une."),{parse_mode:"HTML"});
 }
