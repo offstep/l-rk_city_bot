@@ -7,6 +7,40 @@ async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.q
 export async function businessManageCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const [op,...a]=args(ctx);
+ if(op==="opening"){
+  const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\/biz\s+opening\s+/i,"");
+  const v=raw.split("|").map(x=>x.trim());
+  const id=Number(v[0]),role=v[1]??"",salary=/^\d+$/.test(v[2]??"")?BigInt(v[2]??"0"):0n;
+  const slots=Number(v[3]??"1"),minLevel=Number(v[4]??"1"),minRep=Number(v[5]??"0"),minShifts=Number(v[6]??"0");
+  if(!Number.isSafeInteger(id)||id<1||!role||role.length>80||salary<=0n||!Number.isInteger(slots)||slots<1||slots>100||![minLevel,minRep,minShifts].every(Number.isInteger)||minLevel<1||minRep<0||minShifts<0){await ctx.reply("Usage : /biz opening ID | Poste | Salaire_mensuel | Places | Niveau_min | Réputation_min | Services_min");return;}
+  const own=await pool.query("SELECT id FROM city_businesses WHERE id=$1 AND owner_player_id=$2",[id,p.id]);if(!own.rowCount){await ctx.reply("Seul le propriétaire peut publier une offre.");return;}
+  const r=await pool.query("INSERT INTO business_openings(business_id,role_title,salary,slots,min_level,min_reputation,min_shifts) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",[id,role,salary.toString(),slots,minLevel,minRep,minShifts]);
+  await ctx.reply("📢 Poste publié (#"+r.rows[0]?.id+") : "+esc(role)+"\nPlaces : "+slots+" · Salaire : "+money(salary)+"/mois\nConditions : niveau "+minLevel+", réputation "+minRep+", "+minShifts+" services.\n\nLes recruteurs PNJ pourront proposer ce poste aux citoyens éligibles.");
+  return;
+ }
+ if(op==="staff"){
+  const id=Number(a[0]);if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /biz staff ID");return;}
+  const own=await pool.query("SELECT 1 FROM city_businesses WHERE id=$1 AND owner_player_id=$2",[id,p.id]);if(!own.rowCount){await ctx.reply("Entreprise introuvable ou tu n'en es pas propriétaire.");return;}
+  const r=await pool.query<{id:string;employee_name:string;job_title:string;career_rank:string;salary:string;completed_shifts:number}>("SELECT id,employee_name,job_title,career_rank,salary::text,completed_shifts FROM business_employees WHERE business_id=$1 AND status='active' ORDER BY hired_at",[id]);
+  await ctx.reply("<b>👥 ÉQUIPE DE L'ENTREPRISE</b>\n"+(r.rows.length?r.rows.map(e=>"#"+e.id+" · "+esc(e.employee_name)+"\n"+esc(e.job_title)+" · "+esc(e.career_rank)+" · "+money(e.salary)+"/mois · "+e.completed_shifts+" services").join("\n\n"):"Aucun salarié actif.")+"\n\n<code>/biz promote ID_SALARIE</code> pour accorder une promotion.",{parse_mode:"HTML"});return;
+ }
+ if(op==="promote"){
+  const employeeId=Number(a[0]);if(!Number.isSafeInteger(employeeId)||employeeId<1){await ctx.reply("Usage : /biz promote ID_SALARIE");return;}
+  const ranks=["trainee","junior","employee","supervisor","manager","director"];
+  const thresholds=[0,5,12,25,50,100];
+  const labels=["Stagiaire","Junior","Employé","Superviseur","Manager","Directeur"];
+  const c=await pool.connect();try{await c.query("BEGIN");
+   const q=await c.query<{id:string;business_id:string;career_rank:string;completed_shifts:number;salary:string;owner_player_id:string|null;employee_name:string}>("SELECT e.id,e.business_id,e.career_rank,e.completed_shifts,e.salary::text,b.owner_player_id,e.employee_name FROM business_employees e JOIN city_businesses b ON b.id=e.business_id WHERE e.id=$1 AND e.status='active' FOR UPDATE OF e,b",[employeeId]);
+   const e=q.rows[0];if(!e||e.owner_player_id!==p.id){await c.query("ROLLBACK");await ctx.reply("Salarié introuvable ou tu n'es pas son employeur.");return;}
+   const current=ranks.indexOf(e.career_rank),next=current+1;if(current<0||next>=ranks.length){await c.query("ROLLBACK");await ctx.reply("Ce salarié a déjà atteint le grade maximal de Directeur.");return;}
+   if(e.completed_shifts<thresholds[next]!){await c.query("ROLLBACK");await ctx.reply("Promotion refusée : "+labels[next]+" exige "+thresholds[next]+" services accomplis. Progression actuelle : "+e.completed_shifts+".");return;}
+   const newSalary=(BigInt(e.salary)*115n)/100n,diff=newSalary-BigInt(e.salary);
+   await c.query("UPDATE business_employees SET career_rank=$1,salary=$2 WHERE id=$3",[ranks[next],newSalary.toString(),employeeId]);
+   await c.query("UPDATE city_businesses SET monthly_expenses=monthly_expenses+$1 WHERE id=$2",[diff.toString(),e.business_id]);
+   await c.query("INSERT INTO player_actions(player_id,action_type,payload) SELECT player_id,'career_promotion',$2 FROM business_employees WHERE id=$1 AND player_id IS NOT NULL",[employeeId,JSON.stringify({employee_id:employeeId,rank:ranks[next]})]);
+   await c.query("COMMIT");await ctx.reply("🎖️ PROMOTION ACCORDÉE\n"+esc(e.employee_name)+" devient <b>"+labels[next]+"</b>.\nNouveau salaire mensuel : "+money(newSalary),{parse_mode:"HTML"});
+  }catch(e){await c.query("ROLLBACK");console.error("[biz] promotion",e);await ctx.reply("Impossible d'effectuer cette promotion.");}finally{c.release();}return;
+ }
  if(op==="invest"){
   const id=Number(a[0]),amount=/^\d+$/.test(a[1]??"")?BigInt(a[1]??"0"):0n;
   if(!Number.isSafeInteger(id)||id<1||amount<=0n){await ctx.reply("Usage : /biz invest ID montant");return;}
@@ -48,5 +82,5 @@ export async function businessManageCommand(ctx:Context){
   const r=await pool.query("INSERT INTO business_partnerships(business_a_id,business_b_id,terms,proposed_by_player_id) VALUES($1,$2,$3,$4) RETURNING id",[first,second,terms,p.id]);
   await ctx.reply("🤝 Proposition de partenariat #"+r.rows[0]?.id+" envoyée. L'autre propriétaire doit l'accepter.");return;
  }
- await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz invest ID montant\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
+ await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services\n/biz staff ID\n/biz promote ID_SALARIE\n/biz invest ID montant\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
 }
