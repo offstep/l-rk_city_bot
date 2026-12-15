@@ -11,7 +11,7 @@ type PlayerContext = { id:string; level:number; cash:string; bank_balance:string
 const npcLabel=(n:Npc)=>n.alias?`${n.display_name} « ${n.alias} »`:n.display_name;
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const districtName=(slug:string)=>slug.split("-").map(x=>x[0]?.toUpperCase()+x.slice(1)).join(" ");
-const aliases:Record<string,string>={nyx:"nyx",rook:"rook",miravoid:"miravoid",mira:"miravoid","zero-day":"zeroday",zeroday:"zeroday",casscrown:"casscrown",moth:"moth",vincenzo:"vincenzo"};
+const aliases:Record<string,string>={nyx:"nyx",rook:"rook",miravoid:"miravoid",mira:"miravoid","zero-day":"zeroday",zeroday:"zeroday",casscrown:"casscrown",moth:"moth",vincenzo:"vincenzo",red:"raymondreddington",reddington:"raymondreddington",raymond:"raymondreddington",raymondreddington:"raymondreddington",dembe:"dembe","dembe zuma":"dembe",dembezuma:"dembe"};
 const scenes:Record<string,string[]> = {
  nyx:["Une analyste te fait parvenir une donnée incomplète. « Le reste se mérite. Ne pose pas de questions au mauvais contact. »","Un terminal inconnu affiche une coordonnée puis s'éteint. Une note est signée N."],
  rook:["Un chasseur de primes te demande si tu as entendu parler d'une cible recherchée au port.","Un contrat circule dans les bars de l'Old Harbor. Le nom du commanditaire a été masqué."],
