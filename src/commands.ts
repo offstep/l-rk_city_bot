@@ -63,7 +63,11 @@ export async function startCommand(ctx:Context){
    {command:"travel",description:"Te déplacer dans la ville"},
    {command:"top",description:"Voir le classement des citoyens"},
    {command:"businesses",description:"Découvrir les entreprises créées par les joueurs"},
-   {command:"business",description:"Créer ton entreprise"},
+   {command:"business",description:"Créer une entreprise après avoir fait tes preuves"},
+   {command:"gangs",description:"Découvrir les réseaux criminels"},
+   {command:"street",description:"Effectuer une mission de rue"},
+   {command:"gangoffers",description:"Voir les propositions de recrutement"},
+   {command:"gangjoin",description:"Accepter une proposition de gang"},
    {command:"org",description:"Fonder une organisation de joueurs"},
    {command:"orgs",description:"Lister les organisations de joueurs"},
    {command:"found",description:"Fonder une institution privée"},
@@ -195,6 +199,8 @@ export async function createBusinessCommand(ctx:Context){
  const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\/business\s+create\s+/i,"");
  const parts=raw.split("|").map(x=>x.trim());
  const name=parts[0]??"";const sector=parts[1]??"";const description=parts[2]??"";
+ const progress=await pool.query<{level:number;reputation:number}>("SELECT level,reputation FROM players WHERE id=$1",[p.id]);
+ if((progress.rows[0]?.level??1)<10||(progress.rows[0]?.reputation??0)<50){await ctx.reply("Tu dois d'abord faire tes preuves : niveau 10 et 50 points de réputation sont requis avant de pouvoir devenir propriétaire d'une entreprise. Commence par /work et les opportunités de la ville.");return;}
  if(parts.length!==3||!name||!sector||!description||name.length>80||sector.length>50||description.length>400){
   await ctx.reply("Utilisation : /business create Nom | Secteur | Description");return;
  }
