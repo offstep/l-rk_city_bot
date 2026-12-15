@@ -1,50 +1,66 @@
-# LÜRK CITY
+# LÜRK CITY — Telegram bot
 
-Persistent multiplayer city simulation operated through Telegram.
+Persistent multiplayer city simulation operated through Telegram. Production uses a Vercel webhook; local development uses long polling.
 
 ## Requirements
 
-- Node.js 20+
-- A Telegram bot token from [@BotFather](https://t.me/BotFather)
-- A PostgreSQL database (the project is configured for Neon)
+- Node.js 22+
+- Telegram bot token from @BotFather
+- PostgreSQL (Neon supported)
 
-## Local setup
+## Environment
 
-1. Install dependencies:
+Configure these variables in Vercel Production and local `.env`:
 
-   ```bash
-   npm install
-   ```
+- `TELEGRAM_BOT_TOKEN` — never commit or share it.
+- `DATABASE_URL` — PostgreSQL connection URL.
+- `TELEGRAM_WEBHOOK_SECRET` — random secret of at least 32 characters.
+- `NODE_ENV` — `production` in Vercel, `development` locally.
 
-2. Create your local environment file:
+See `.env.example`.
 
-   ```bash
-   cp .env.example .env
-   ```
+## Database migrations
 
-3. Set `TELEGRAM_BOT_TOKEN` and `DATABASE_URL` in `.env`.
-4. Apply the initial database migration from `migrations/0001_init.sql` to your Neon database.
-5. Start the bot:
+Apply SQL files in `migrations/` in numeric order before deploying code that depends on them.
 
-   ```bash
-   npm run dev
-   ```
+- `0001_init.sql` — players, districts, world state, events and actions.
+- `0002_telegram_update_deduplication.sql` — idempotent webhook update tracking.
+
+## Local development
+
+```bash
+npm install
+cp .env.example .env
+# Fill .env with development credentials
+npm run typecheck
+npm test
+npm run dev
+```
+
+Use a **separate development Telegram bot token** for local polling. Do not run local long polling with the production bot token while its webhook is active; Telegram does not support both modes at once.
+
+## Production
+
+Telegram webhook URL:
+
+`https://lurk-city.vercel.app/api/telegram`
+
+The webhook validates Telegram's secret header, claims each update in PostgreSQL, runs the bot middleware, and marks successful updates as processed. Failed updates release their claim and return HTTP 500 so Telegram can retry. Completed duplicate updates are acknowledged without repeating commands.
+
+The root URL performs a real database health check and returns HTTP 503 if PostgreSQL is unavailable. It does not re-register the webhook on every request.
 
 ## Commands
 
-- `/start` — register / enter the city
-- `/profile` — show player profile
-- `/city` — list city districts
-- `/news` — latest world events
+- `/start` — create or refresh the player profile
+- `/profile` — player statistics
+- `/city` — city districts
+- `/news` — active world events
 - `/help` — command guide
 
-## Security
+## Quality checks
 
-- Never commit `.env`.
-- Never share your Telegram bot token.
-- Rotate the token with @BotFather immediately if it is exposed.
-- The simulation engine, AI analysis and narrative generation will be kept as separate layers. AI-generated suggestions must not directly modify balances or permissions.
-
-## Deployment
-
-The Telegram bot currently uses long polling and must run as a persistent worker (for example, Railway). Vercel can host a future web dashboard and HTTP API. Do not run this long-polling process as a short-lived Vercel Function.
+```bash
+npm run typecheck
+npm test
+npm run build
+```
