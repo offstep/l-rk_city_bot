@@ -9,6 +9,17 @@ const bar = "━━━━━━━━━━━━━━━━━━━━";
 const money = (v: string | number | bigint) => `${formatInteger(v)} ₡`;
 const safe = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const head = (emoji: string, name: string) => `<b>${emoji}  ${name.toUpperCase()}</b>\n<code>${bar}</code>`;
+const pause = (ms:number) => new Promise(resolve=>setTimeout(resolve,ms));
+async function animatedReveal(ctx:Context,frames:string[],finalText:string,extra:Record<string,unknown>={}){
+ const sent=await ctx.reply(frames[0]??"⏳ Chargement…",{parse_mode:"HTML"});
+ for(const frame of frames.slice(1)){
+  await pause(260);
+  try{await ctx.telegram.editMessageText(sent.chat.id,sent.message_id,undefined,frame,{parse_mode:"HTML"});}catch{/* ignore transient edit errors */}
+ }
+ await pause(260);
+ try{await ctx.telegram.editMessageText(sent.chat.id,sent.message_id,undefined,finalText,{parse_mode:"HTML",...extra});}
+ catch{await ctx.reply(finalText,{parse_mode:"HTML",...extra});}
+}
 const args = (ctx: Context) => ((ctx.message as {text?:string}|undefined)?.text ?? "").trim().split(/\s+/).slice(1);
 const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("👤 Mon profil","menu:profile"),Markup.button.callback("🧭 Ma carrière","menu:career")],
@@ -100,7 +111,8 @@ export async function startCommand(ctx:Context){
  } catch (error) {
   console.warn("[telegram] Unable to sync command menu", error instanceof Error ? error.message : "unknown error");
  }
- await ctx.reply(`<b>🏙️ BIENVENUE À LÜRK CITY</b>\n<code>${bar}</code>\n\nSalut <b>${safe(u.first_name)}</b>.\n\nUne ville vivante. Des fortunes à bâtir. Des alliances à négocier. Des secrets à découvrir.\n\n<i>La ville n'attend personne. À toi d'y laisser ta trace.</i>\n\n<code>ACCÈS AUTORISÉ • CITOYEN ENREGISTRÉ</code>`,{parse_mode:"HTML",...keyboard()});
+ const welcome=`<b>🏙️ BIENVENUE À LÜRK CITY</b>\n<code>${bar}</code>\n\nSalut <b>${safe(u.first_name)}</b>.\n\nUne ville vivante. Des fortunes à bâtir. Des alliances à négocier. Des secrets à découvrir.\n\n<i>La ville n’attend personne. À toi d’y laisser ta trace.</i>\n\n<code>ACCÈS AUTORISÉ • CITOYEN ENREGISTRÉ</code>`;
+ await animatedReveal(ctx,["<b>🏙️ LÜRK CITY</b>\n<code>Connexion au réseau urbain ░░░░░░</code>","<b>🌃 LÜRK CITY</b>\n<code>Synchronisation du dossier citoyen ▰▰▰░░░</code>","<b>🔓 ACCÈS AUTORISÉ</b>\n<code>Citoyen identifié • Session ouverte</code>"],welcome,keyboard());
 }
 export async function menuCommand(ctx:Context){await ctx.reply(`${head("🏙️","LÜRK CITY • Centre de contrôle")}Choisis une section pour agir dans la ville.`,{parse_mode:"HTML",...keyboard()});}
 export async function profileCommand(ctx:Context){
@@ -132,7 +144,8 @@ export async function dailyCommand(ctx:Context){
   if(last&&Date.now()-new Date(last).getTime()<86400000)return {ok:false as const,wait:86400000-(Date.now()-new Date(last).getTime())};
   await c.query("UPDATE players SET cash=cash+500,experience=experience+25,energy=100,last_daily_at=NOW() WHERE id=$1",[p.id]);await action(c,p.id,"daily_reward",{cash:500});return {ok:true as const};});
  if(!r.ok){const h=Math.floor(r.wait/3600000),m=Math.ceil(r.wait%3600000/60000);await ctx.reply(`⏳ Prime déjà récupérée. Reviens dans ${h} h ${m} min.`);return;}
- await ctx.reply(`${head("🎁","Prime quotidienne")}<b>+500 ₡</b> en espèces\n<b>+25 XP</b>\n⚡ Énergie restaurée à 100 %\n\n<i>À demain, citoyen.</i>`,{parse_mode:"HTML"});
+ const reward=`${head("🎁","Prime quotidienne")}<b>+500 ₡</b> en espèces\n<b>+25 XP</b>\n⚡ Énergie restaurée à 100 %\n\n<i>À demain, citoyen.</i>`;
+ await animatedReveal(ctx,["🎁 <b>Prime validée</b>\n<code>Calcul de ta récompense ░░░░░░</code>","🎁 <b>Récompense en cours</b>\n<code>Crédit du compte ▰▰▰░░░</code>"],reward);
 }
 export async function workCommand(ctx:Context):Promise<boolean>{
  const p=await requirePlayer(ctx);if(!p)return false;
@@ -142,7 +155,8 @@ export async function workCommand(ctx:Context):Promise<boolean>{
  if(r.kind==="wait"){await ctx.reply(`🕒 Prochain service dans ${Math.floor(r.wait/3600000)} h ${Math.ceil(r.wait%3600000/60000)} min.`);return false;}
  if(r.kind==="energy"){await ctx.reply("⚡ Tu es épuisé. Récupère ta prime quotidienne pour restaurer ton énergie.");return false;}
  if(r.kind!=="ok")return false;
- await ctx.reply(`${head("⚒️","Fin de service")}Mission accomplie.\n\n💵 Salaire : <b>+${money(r.reward)}</b>\n✨ Expérience : <b>+15 XP</b>\n⚡ Énergie restante : <b>${r.energy}/100</b>\n\n<i>Prochain service dans 4 heures.</i>`,{parse_mode:"HTML"});
+ const report=`${head("⚒️","Fin de service")}Mission accomplie.\n\n💵 Salaire : <b>+${money(r.reward)}</b>\n✨ Expérience : <b>+15 XP</b>\n⚡ Énergie restante : <b>${r.energy}/100</b>\n\n<i>Prochain service dans 4 heures.</i>`;
+ await animatedReveal(ctx,["⚒️ <b>Service terminé</b>\n<code>Validation des résultats ░░░░░░</code>","💵 <b>Salaire en traitement</b>\n<code>Mise à jour du dossier ▰▰▰░░░</code>"],report);
  return true;
 }
 export async function cityCommand(ctx:Context){
