@@ -44,18 +44,22 @@ export default async function handler(_req: RootRequest, res: RootResponse): Pro
 
   const webhookUrl = "https://lurk-city.vercel.app/api/telegram";
   try {
+    // Always refresh the webhook so Telegram also receives the current secret token.
+    // Checking only the URL is insufficient: the URL can be correct while the secret is stale.
+    await bot.telegram.setWebhook(webhookUrl, {
+      secret_token: secret,
+      allowed_updates: ["message"]
+    });
+
     const current = await bot.telegram.getWebhookInfo();
     if (current.url !== webhookUrl) {
-      await bot.telegram.setWebhook(webhookUrl, {
-        secret_token: secret,
-        allowed_updates: ["message"]
-      });
-      console.info("[telegram] Production webhook registered.");
+      throw new Error("Telegram did not confirm the expected webhook URL.");
     }
 
+    console.info("[telegram] Production webhook refreshed and verified.");
     res.statusCode = 200;
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.end("LÜRK CITY is online. Telegram webhook is configured.");
+    res.end("LÜRK CITY is online. Telegram webhook refreshed and verified.");
   } catch (error) {
     console.error("[telegram] Webhook setup failed:", error);
     res.statusCode = 500;
