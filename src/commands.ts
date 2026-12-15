@@ -70,6 +70,7 @@ export async function startCommand(ctx:Context){
    {command:"missions",description:"Voir les missions et opportunités"},
    {command:"intel",description:"Consulter les renseignements"},
    {command:"news",description:"Lire les actualités"},
+   {command:"npc",description:"Rencontrer les personnages non-joueurs"},
    {command:"help",description:"Afficher le guide du citoyen"}
   ]);
  } catch (error) {
