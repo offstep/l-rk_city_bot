@@ -120,15 +120,16 @@ export async function dailyCommand(ctx:Context){
  if(!r.ok){const h=Math.floor(r.wait/3600000),m=Math.ceil(r.wait%3600000/60000);await ctx.reply(`⏳ Prime déjà récupérée. Reviens dans ${h} h ${m} min.`);return;}
  await ctx.reply(`${head("🎁","Prime quotidienne")}<b>+500 ₡</b> en espèces\n<b>+25 XP</b>\n⚡ Énergie restaurée à 100 %\n\n<i>À demain, citoyen.</i>`,{parse_mode:"HTML"});
 }
-export async function workCommand(ctx:Context){
- const p=await requirePlayer(ctx);if(!p)return;
+export async function workCommand(ctx:Context):Promise<boolean>{
+ const p=await requirePlayer(ctx);if(!p)return false;
  const r=await tx(async c=>{const q=await c.query<{last_work_at:Date|null;energy:number}>("SELECT last_work_at,energy FROM players WHERE id=$1 FOR UPDATE",[p.id]);const row=q.rows[0];if(!row)return {kind:"missing" as const};
   const elapsed=row.last_work_at?Date.now()-new Date(row.last_work_at).getTime():14400000;if(elapsed<14400000)return {kind:"wait" as const,wait:14400000-elapsed};if(row.energy<20)return {kind:"energy" as const};
   const reward=120+Math.floor(Math.random()*141);await c.query("UPDATE players SET cash=cash+$1,experience=experience+15,energy=energy-20,last_work_at=NOW() WHERE id=$2",[reward,p.id]);await action(c,p.id,"work",{reward});await c.query("UPDATE business_employees SET completed_shifts=completed_shifts+1 WHERE player_id=$1 AND status='active'",[p.id]);return {kind:"ok" as const,reward,energy:row.energy-20};});
- if(r.kind==="wait"){await ctx.reply(`🕒 Prochain service dans ${Math.floor(r.wait/3600000)} h ${Math.ceil(r.wait%3600000/60000)} min.`);return;}
- if(r.kind==="energy"){await ctx.reply("⚡ Tu es épuisé. Récupère ta prime quotidienne pour restaurer ton énergie.");return;}
- if(r.kind!=="ok")return;
+ if(r.kind==="wait"){await ctx.reply(`🕒 Prochain service dans ${Math.floor(r.wait/3600000)} h ${Math.ceil(r.wait%3600000/60000)} min.`);return false;}
+ if(r.kind==="energy"){await ctx.reply("⚡ Tu es épuisé. Récupère ta prime quotidienne pour restaurer ton énergie.");return false;}
+ if(r.kind!=="ok")return false;
  await ctx.reply(`${head("⚒️","Fin de service")}Mission accomplie.\n\n💵 Salaire : <b>+${money(r.reward)}</b>\n✨ Expérience : <b>+15 XP</b>\n⚡ Énergie restante : <b>${r.energy}/100</b>\n\n<i>Prochain service dans 4 heures.</i>`,{parse_mode:"HTML"});
+ return true;
 }
 export async function cityCommand(ctx:Context){
  const r=await pool.query<{name:string;description:string;security_level:number;crime_level:number;economic_activity:number}>("SELECT name,description,security_level,crime_level,economic_activity FROM districts ORDER BY economic_activity DESC");
