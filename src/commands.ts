@@ -59,6 +59,8 @@ export async function startCommand(ctx:Context){
    {command:"profile",description:"Consulter ton dossier citoyen"},
    {command:"daily",description:"Récupérer ta prime quotidienne"},
    {command:"work",description:"Travailler et gagner de l'argent"},
+   {command:"career",description:"Consulter ton parcours professionnel"},
+   {command:"jobaccept",description:"Accepter une proposition d'emploi"},
    {command:"city",description:"Explorer les quartiers"},
    {command:"travel",description:"Te déplacer dans la ville"},
    {command:"top",description:"Voir le classement des citoyens"},
@@ -226,6 +228,7 @@ export async function helpCommand(ctx:Context){
  "<b>💰 ARGENT & ACTIVITÉ</b>\\n/daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
  "<b>🗺️ VILLE</b>\\n/city · /travel quartier · /news · /missions · /intel · /contracts",
  "<b>🤖 PERSONNAGES & RELATIONS</b>\\n/npc · /npc Raymond · /npc Dembe · /npc agenda · /relations",
+ "<b>💼 CARRIÈRE</b>\\n/career · /jobaccept ID · /biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services",
  "<b>📊 ÉCONOMIE</b>\\n/businesses · /business create Nom | Secteur | Description",
  "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE"
  ]);
