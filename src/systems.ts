@@ -67,7 +67,7 @@ export async function contractsCommand(ctx:Context){
    FROM (VALUES
     ('shift','Service de la ville','Effectue 2 missions de travail.','work',2,450::bigint),
     ('explore','Repérage urbain','Déplace-toi dans la ville 2 fois.','travel',2,350::bigint),
-    ('market','Opérateur du marché','Effectue 2 opérations sur le marché.','crypto_buy',2,500::bigint),
+    ('founder','Esprit d’entreprise','Crée une entreprise dans la ville.','business_created',1,500::bigint),
     ('network','Vie sociale','Effectue 1 transfert ou paiement.','money_transfer',1,300::bigint),
     ('fieldwork','Terrain & contacts','Réalise 2 actions quotidiennes ou rencontres.','daily',2,400::bigint)
    ) AS x(code,title,description,action_type,target_count,reward)
@@ -76,7 +76,7 @@ export async function contractsCommand(ctx:Context){
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
  const rows=await pool.query<{contract_code:string;title:string;description:string;action_type:string;target_count:number;reward:string;claimed_at:Date|null;progress:string}>(`
  SELECT pc.contract_code,pc.title,pc.description,pc.action_type,pc.target_count,pc.reward::text,pc.claimed_at,
- (SELECT COUNT(*)::text FROM player_actions a WHERE a.player_id=pc.player_id AND a.action_type=ANY(CASE WHEN pc.action_type='crypto_buy' THEN ARRAY['crypto_buy','crypto_sell'] WHEN pc.action_type='money_transfer' THEN ARRAY['money_transfer','money_payment'] WHEN pc.action_type='daily' THEN ARRAY['daily_reward','npc_intervention'] ELSE ARRAY[pc.action_type] END) AND a.created_at>=pc.assigned_on::timestamptz AND a.created_at<pc.assigned_on::timestamptz+INTERVAL '1 day') progress
+ (SELECT COUNT(*)::text FROM player_actions a WHERE a.player_id=pc.player_id AND a.action_type=ANY(CASE WHEN pc.action_type='business_created' THEN ARRAY['business_created'] WHEN pc.action_type='money_transfer' THEN ARRAY['money_transfer','money_payment'] WHEN pc.action_type='daily' THEN ARRAY['daily_reward','npc_intervention'] ELSE ARRAY[pc.action_type] END) AND a.created_at>=pc.assigned_on::timestamptz AND a.created_at<pc.assigned_on::timestamptz+INTERVAL '1 day') progress
  FROM player_contracts pc WHERE pc.player_id=$1 AND pc.assigned_on=CURRENT_DATE ORDER BY pc.id`,[p.id]);
  const lines=rows.rows.map(x=>{const done=Number(x.progress)>=x.target_count;return `<b>${done?"✅":"◈"} ${esc(x.title)}</b>\n${esc(x.description)}\nProgression : ${Math.min(Number(x.progress),x.target_count)}/${x.target_count} · Récompense : <b>${money(x.reward)}</b>\n${x.claimed_at?"<i>Récompense déjà récupérée</i>":done?`/contract claim ${x.contract_code}`:"<i>Continue tes activités pour avancer.</i>"}`;});
  await ctx.reply("<b>📋 CONTRATS DU JOUR</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nLes contrats sont renouvelés chaque jour. Ils progressent avec tes actions réelles.\n\n"+lines.join("\n\n"),{parse_mode:"HTML"});
@@ -90,7 +90,7 @@ export async function claimContractCommand(ctx:Context){
   const r=await c.query<{id:string;reward:string;title:string;action_type:string;target_count:number;assigned_on:Date;claimed_at:Date|null}>( "SELECT id,reward::text,title,action_type,target_count,assigned_on,claimed_at FROM player_contracts WHERE player_id=$1 AND contract_code=$2 AND assigned_on=CURRENT_DATE FOR UPDATE",[p.id,code]);
   const x=r.rows[0];if(!x){await c.query("ROLLBACK");await ctx.reply("Contrat introuvable. Consulte /contracts.");return;}
   if(x.claimed_at){await c.query("ROLLBACK");await ctx.reply("Cette récompense a déjà été récupérée.");return;}
-  const types=x.action_type==="crypto_buy"?["crypto_buy","crypto_sell"]:x.action_type==="money_transfer"?["money_transfer","money_payment"]:x.action_type==="daily"?["daily_reward","npc_intervention"]:[x.action_type];
+  const types=x.action_type==="business_created"?["business_created"]:x.action_type==="money_transfer"?["money_transfer","money_payment"]:x.action_type==="daily"?["daily_reward","npc_intervention"]:[x.action_type];
   const count=await c.query<{n:string}>( "SELECT COUNT(*)::text n FROM player_actions WHERE player_id=$1 AND action_type=ANY($2::text[]) AND created_at>=CURRENT_DATE AND created_at<CURRENT_DATE+INTERVAL '1 day'",[p.id,types]);
   if(Number(count.rows[0]?.n??0)<x.target_count){await c.query("ROLLBACK");await ctx.reply("Objectif pas encore atteint. Consulte /contracts pour voir ta progression.");return;}
   await c.query("UPDATE players SET cash=cash+$1,experience=experience+20 WHERE id=$2",[x.reward,p.id]);
