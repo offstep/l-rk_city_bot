@@ -65,7 +65,8 @@ bot.command("titles",titlesCommand);
 bot.command("missions",missionsCommand);
 bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
-bot.command("npc",npcCommand);\nbot.command("stats",playerStatsCommand);
+bot.command("npc",npcCommand);
+bot.command("stats",playerStatsCommand);
 bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
  const action=ctx.match[1] as "talk"|"recruit"|"negotiate";
  const encounterId=ctx.match[2]!;
