@@ -72,5 +72,5 @@ export async function titlesCommand(ctx:Context) {
  const earned=new Set(data.unlocked);
  const lines=data.all.map(([code,emoji,name,desc])=>`${earned.has(code)?"✅":"🔒"} ${emoji} <b>${name}</b>\n   ${desc}`);
  const percent=Math.floor(earned.size/data.all.length*100);
- await ctx.reply(`<b>📜 TOUS LES TITRES LURK</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${lines.join("\n\n")}\n\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nDébloqués : ${earned.size}/${data.all.length}\n${"█".repeat(Math.floor(percent/8))}${"░".repeat(13-Math.floor(percent/8))} ${percent}%`,{parse_mode:"HTML"});
+ await ctx.reply(`<b>📜 TOUS LES TITRES LURK</b>\n<code>────────────────────</code>\n\n${lines.join("\n\n")}\n\n<code>────────────────────</code>\nDébloqués : ${earned.size}/${data.all.length}\n${"█".repeat(Math.floor(percent/8))}${"░".repeat(13-Math.floor(percent/8))} ${percent}%`,{parse_mode:"HTML"});
 }
