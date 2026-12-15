@@ -14,7 +14,7 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("🗺️ Quartiers","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
  [Markup.button.callback("⚒️ Travail","menu:work"),Markup.button.callback("🎁 Prime","menu:daily")],
  [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("📈 Marché","menu:market")],
- [Markup.button.callback("🎯 Missions","menu:missions"),Markup.button.callback("🕵️ Intel","menu:intel")]
+ [Markup.button.callback("🎯 Contrats","menu:contracts"),Markup.button.callback("🕵️ Intel","menu:intel")]
 ]);
 type Player = {id:string;display_name:string;cash:string;bank_balance:string;level:number;experience:string;reputation:number;energy:number;district_name:string|null};
 async function player(ctx:Context):Promise<Player|null>{
@@ -185,6 +185,6 @@ export async function helpCommand(ctx:Context){
  "<b>🗺️ VILLE</b>\n/city · /travel quartier · /news · /missions · /intel",
  "<b>🤖 PRÉSENCES ARTIFICIELLES</b>\n/npc · /npc nom · /npc agenda",
  "<b>📊 ÉCONOMIE</b>\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
- "<i>Les commandes et les boutons du menu sont disponibles à tout moment.</i>"
+ "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE\\n\\n<i>Les contrats se renouvellent chaque jour et progressent selon tes actions.</i>"
  ]);
 }
