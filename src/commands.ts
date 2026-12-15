@@ -1,116 +1,151 @@
 import type { Context } from "telegraf";
+import { Markup } from "telegraf";
+import type { PoolClient } from "pg";
 import { pool } from "./db.js";
 import { formatInteger } from "./format.js";
 
-const TELEGRAM_SAFE_LIMIT = 3_500;
-
-async function replyLongMessage(ctx: Context, title: string, sections: string[]): Promise<void> {
-  let message = title;
-  for (const section of sections) {
-    const candidate = message ? `${message}\n\n${section}` : section;
-    if (candidate.length > TELEGRAM_SAFE_LIMIT && message) {
-      await ctx.reply(message);
-      message = section;
-    } else {
-      message = candidate;
-    }
-  }
-  if (message) await ctx.reply(message);
+const bar = "━━━━━━━━━━━━━━━━━━━━";
+const money = (v: string | number | bigint) => `${formatInteger(v)} ₡`;
+const safe = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const head = (emoji: string, name: string) => `<b>${emoji}  ${name.toUpperCase()}</b>\n<code>${bar}</code>`;
+const args = (ctx: Context) => ((ctx.message as {text?:string}|undefined)?.text ?? "").trim().split(/\s+/).slice(1);
+const keyboard = () => Markup.inlineKeyboard([
+ [Markup.button.callback("👤 Profil","menu:profile"),Markup.button.callback("🏦 Banque","menu:bank")],
+ [Markup.button.callback("🗺️ Quartiers","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
+ [Markup.button.callback("⚒️ Travail","menu:work"),Markup.button.callback("🎁 Prime","menu:daily")],
+ [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("📈 Marché","menu:market")],
+ [Markup.button.callback("🎯 Missions","menu:missions"),Markup.button.callback("🕵️ Intel","menu:intel")]
+]);
+type Player = {id:string;display_name:string;cash:string;bank_balance:string;level:number;experience:string;reputation:number;energy:number;district_name:string|null};
+async function player(ctx:Context):Promise<Player|null>{
+ if(!ctx.from)return null;
+ const r=await pool.query<Player>(`SELECT p.id,p.display_name,p.cash::text,p.bank_balance::text,p.level,p.experience::text,p.reputation,p.energy,d.name district_name
+ FROM players p LEFT JOIN districts d ON d.id=p.district_id WHERE p.telegram_id=$1`,[ctx.from.id]);
+ return r.rows[0]??null;
 }
-
-export async function startCommand(ctx: Context): Promise<void> {
-  const from = ctx.from;
-  if (!from) return;
-
-  const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ").slice(0, 160);
-  await pool.query(
-    `INSERT INTO players (telegram_id, username, first_name, last_name, display_name)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (telegram_id) DO UPDATE SET
-       username = EXCLUDED.username,
-       first_name = EXCLUDED.first_name,
-       last_name = EXCLUDED.last_name,
-       display_name = EXCLUDED.display_name,
-       last_seen_at = NOW()`,
-    [from.id, from.username ?? null, from.first_name.slice(0, 128), from.last_name?.slice(0, 128) ?? null, displayName]
-  );
-
-  await ctx.reply(
-    `Bienvenue dans LÜRK CITY, ${from.first_name} 🏙️\n\n` +
-    "Ici, la ville continue d'évoluer. Tes décisions, tes alliances et tes découvertes peuvent changer son histoire.\n\n" +
-    "Commandes disponibles :\n" +
-    "/profile — ton profil\n" +
-    "/city — les quartiers\n" +
-    "/news — les événements\n" +
-    "/help — aide"
-  );
+async function requirePlayer(ctx:Context){const p=await player(ctx);if(!p)await ctx.reply("Ton personnage n'existe pas encore. Utilise /start.");return p;}
+async function tx<T>(fn:(c:PoolClient)=>Promise<T>):Promise<T>{
+ const c=await pool.connect();try{await c.query("BEGIN");const v=await fn(c);await c.query("COMMIT");return v;}
+ catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 }
-
-export async function profileCommand(ctx: Context): Promise<void> {
-  if (!ctx.from) return;
-  const result = await pool.query<{
-    display_name: string; cash: string; level: number; experience: string; reputation: number;
-  }>(
-    "SELECT display_name, cash, level, experience, reputation FROM players WHERE telegram_id = $1",
-    [ctx.from.id]
-  );
-  const player = result.rows[0];
-  if (!player) {
-    await ctx.reply("Tu n'as pas encore de profil. Utilise /start pour entrer dans la ville.");
-    return;
-  }
-  await ctx.reply(
-    `👤 ${player.display_name}\n\n` +
-    `💵 Argent : ${formatInteger(player.cash)} ₡\n` +
-    `⭐ Niveau : ${player.level}\n` +
-    `✨ Expérience : ${formatInteger(player.experience)}\n` +
-    `🏅 Réputation : ${player.reputation}`
-  );
+async function action(c:PoolClient,id:string,type:string,data:Record<string,unknown>={}){await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,$2,$3)",[id,type,JSON.stringify(data)]);}
+async function long(ctx:Context,heading:string,items:string[]){
+ let msg=heading;for(const item of items){if((msg+"\n\n"+item).length>3500&&msg){await ctx.reply(msg,{parse_mode:"HTML"});msg=item;}else msg+="\n\n"+item;}
+ if(msg)await ctx.reply(msg,{parse_mode:"HTML"});
 }
-
-export async function cityCommand(ctx: Context): Promise<void> {
-  const result = await pool.query<{
-    name: string; description: string; security_level: number; crime_level: number;
-  }>(
-    "SELECT name, description, security_level, crime_level FROM districts ORDER BY name"
-  );
-  if (!result.rowCount) {
-    await ctx.reply("La ville est en cours de construction. Reviens bientôt.");
-    return;
-  }
-  const sections = result.rows.map((district) =>
-    `• ${district.name}\n  ${district.description}\n  Sécurité : ${district.security_level}/100 · Criminalité : ${district.crime_level}/100`
-  );
-  await replyLongMessage(ctx, "🗺️ QUARTIERS DE LÜRK CITY", sections);
+export async function startCommand(ctx:Context){
+ const u=ctx.from;if(!u)return;const name=[u.first_name,u.last_name].filter(Boolean).join(" ").slice(0,160);
+ await pool.query(`INSERT INTO players(telegram_id,username,first_name,last_name,display_name) VALUES($1,$2,$3,$4,$5)
+ ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,display_name=EXCLUDED.display_name,last_seen_at=NOW()`,
+ [u.id,u.username??null,u.first_name.slice(0,128),u.last_name?.slice(0,128)??null,name]);
+ await ctx.reply(`<b>🏙️ BIENVENUE À LÜRK CITY</b>\n<code>${bar}</code>\n\nSalut <b>${safe(u.first_name)}</b>.\n\nUne ville vivante. Des fortunes à bâtir. Des alliances à négocier. Des secrets à découvrir.\n\n<i>La ville n'attend personne. À toi d'y laisser ta trace.</i>\n\n<code>ACCÈS AUTORISÉ • CITOYEN ENREGISTRÉ</code>`,{parse_mode:"HTML",...keyboard()});
 }
-
-export async function newsCommand(ctx: Context): Promise<void> {
-  const result = await pool.query<{
-    title: string; description: string; severity: number;
-  }>(
-    `SELECT title, description, severity
-     FROM world_events
-     WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())
-     ORDER BY created_at DESC
-     LIMIT 5`
-  );
-  if (!result.rowCount) {
-    await ctx.reply("📰 Aucun événement majeur pour le moment. La ville est calme… pour l'instant.");
-    return;
-  }
-  const sections = result.rows.map((event) =>
-    `• ${event.title} (intensité ${event.severity}/5)\n  ${event.description}`
-  );
-  await replyLongMessage(ctx, "📰 LÜRK NEWS", sections);
+export async function menuCommand(ctx:Context){await ctx.reply(`${head("🏙️","LÜRK CITY • Centre de contrôle")}Choisis une section pour agir dans la ville.`,{parse_mode:"HTML",...keyboard()});}
+export async function profileCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;
+ await ctx.reply(`${head("👤","Dossier citoyen")}<b>${safe(p.display_name)}</b>\n<code>ID ${p.id}</code>\n\n💵 Liquidités : <b>${money(p.cash)}</b>\n🏦 Banque : <b>${money(p.bank_balance)}</b>\n⭐ Niveau : <b>${p.level}</b> · ✨ XP : <b>${formatInteger(p.experience)}</b>\n⚡ Énergie : <b>${p.energy}/100</b>\n🏅 Réputation : <b>${p.reputation}</b>\n📍 Quartier : <b>${safe(p.district_name??"Central")}</b>`,{parse_mode:"HTML"});
 }
-
-export async function helpCommand(ctx: Context): Promise<void> {
-  await ctx.reply(
-    "🏙️ LÜRK CITY — Guide rapide\n\n" +
-    "/start — entrer dans la ville\n" +
-    "/profile — consulter ton profil\n" +
-    "/city — découvrir les quartiers\n" +
-    "/news — suivre les événements\n" +
-    "/help — afficher cette aide"
-  );
+export async function bankCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;const [op,raw]=args(ctx);
+ if(op==="deposit"||op==="withdraw"){
+  const n=raw&&/^\d{1,15}$/.test(raw)?BigInt(raw):0n;if(n<=0n){await ctx.reply("Utilisation : /bank deposit 500 ou /bank withdraw 500");return;}
+  const r=await tx(async c=>{const q=await c.query<{cash:string;bank_balance:string}>("SELECT cash::text,bank_balance::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);const row=q.rows[0];if(!row)return "missing";
+   if(op==="deposit"){if(BigInt(row.cash)<n)return "funds";await c.query("UPDATE players SET cash=cash-$1,bank_balance=bank_balance+$1 WHERE id=$2",[n.toString(),p.id]);}
+   else{if(BigInt(row.bank_balance)<n)return "funds";await c.query("UPDATE players SET cash=cash+$1,bank_balance=bank_balance-$1 WHERE id=$2",[n.toString(),p.id]);}
+   await action(c,p.id,op,{amount:n.toString()});return "ok";});
+  await ctx.reply(r==="ok"?`<b>🏦 Opération confirmée</b>\n${op==="deposit"?"Dépôt":"Retrait"} de <b>${money(n)}</b> effectué.`:r==="funds"?"Solde insuffisant.":"Profil introuvable.",{parse_mode:"HTML"});return;
+ }
+ await ctx.reply(`${head("🏦","Banque centrale")}💵 Espèces : <b>${money(p.cash)}</b>\n🏦 Épargne : <b>${money(p.bank_balance)}</b>\n\n<code>/bank deposit 500</code> — déposer\n<code>/bank withdraw 500</code> — retirer`,{parse_mode:"HTML"});
+}
+export async function dailyCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;
+ const r=await tx(async c=>{const q=await c.query<{last_daily_at:Date|null}>("SELECT last_daily_at FROM players WHERE id=$1 FOR UPDATE",[p.id]);const last=q.rows[0]?.last_daily_at;
+  if(last&&Date.now()-new Date(last).getTime()<86400000)return {ok:false as const,wait:86400000-(Date.now()-new Date(last).getTime())};
+  await c.query("UPDATE players SET cash=cash+500,bank_balance=bank_balance+100,experience=experience+25,energy=100,last_daily_at=NOW() WHERE id=$1",[p.id]);await action(c,p.id,"daily_reward",{cash:500,bank:100});return {ok:true as const};});
+ if(!r.ok){const h=Math.floor(r.wait/3600000),m=Math.ceil(r.wait%3600000/60000);await ctx.reply(`⏳ Prime déjà récupérée. Reviens dans ${h} h ${m} min.`);return;}
+ await ctx.reply(`${head("🎁","Prime quotidienne")}<b>+500 ₡</b> en espèces\n<b>+100 ₡</b> à la banque\n<b>+25 XP</b>\n⚡ Énergie restaurée à 100 %\n\n<i>À demain, citoyen.</i>`,{parse_mode:"HTML"});
+}
+export async function workCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;
+ const r=await tx(async c=>{const q=await c.query<{last_work_at:Date|null;energy:number}>("SELECT last_work_at,energy FROM players WHERE id=$1 FOR UPDATE",[p.id]);const row=q.rows[0];if(!row)return {kind:"missing" as const};
+  const elapsed=row.last_work_at?Date.now()-new Date(row.last_work_at).getTime():14400000;if(elapsed<14400000)return {kind:"wait" as const,wait:14400000-elapsed};if(row.energy<20)return {kind:"energy" as const};
+  const reward=120+Math.floor(Math.random()*141);await c.query("UPDATE players SET cash=cash+$1,experience=experience+15,energy=energy-20,last_work_at=NOW() WHERE id=$2",[reward,p.id]);await action(c,p.id,"work",{reward});return {kind:"ok" as const,reward,energy:row.energy-20};});
+ if(r.kind==="wait"){await ctx.reply(`🕒 Prochain service dans ${Math.floor(r.wait/3600000)} h ${Math.ceil(r.wait%3600000/60000)} min.`);return;}
+ if(r.kind==="energy"){await ctx.reply("⚡ Tu es épuisé. Récupère ta prime quotidienne pour restaurer ton énergie.");return;}
+ if(r.kind!=="ok")return;
+ await ctx.reply(`${head("⚒️","Fin de service")}Mission accomplie.\n\n💵 Salaire : <b>+${money(r.reward)}</b>\n✨ Expérience : <b>+15 XP</b>\n⚡ Énergie restante : <b>${r.energy}/100</b>\n\n<i>Prochain service dans 4 heures.</i>`,{parse_mode:"HTML"});
+}
+export async function cityCommand(ctx:Context){
+ const r=await pool.query<{name:string;description:string;security_level:number;crime_level:number;economic_activity:number}>("SELECT name,description,security_level,crime_level,economic_activity FROM districts ORDER BY economic_activity DESC");
+ const items=r.rows.map(d=>`<b>📍 ${safe(d.name)}</b>\n${safe(d.description)}\n🛡️ Sécurité ${d.security_level}/100 · ⚠️ Criminalité ${d.crime_level}/100\n📊 Activité économique ${d.economic_activity}/100`);
+ await long(ctx,head("🗺️","Carte de LÜRK CITY"),items.length?items:["La ville est en cours de construction."]);
+}
+export async function travelCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;const slug=args(ctx)[0]?.toLowerCase();if(!slug){await ctx.reply("Usage : /travel central\ncentral · harbor · oldtown · industrial · underground");return;}
+ const r=await tx(async c=>{const d=await c.query<{id:string;name:string}>("SELECT id,name FROM districts WHERE slug=$1 OR LOWER(name)=LOWER($1) LIMIT 1",[slug]);if(!d.rows[0])return "district";
+  const q=await c.query<{cash:string;district_id:string|null}>("SELECT cash::text,district_id FROM players WHERE id=$1 FOR UPDATE",[p.id]);const row=q.rows[0];if(row?.district_id===d.rows[0].id)return "here";if(!row||BigInt(row.cash)<50n)return "funds";
+  await c.query("UPDATE players SET cash=cash-50,district_id=$1 WHERE id=$2",[d.rows[0].id,p.id]);await action(c,p.id,"travel",{district:d.rows[0].name,cost:50});return d.rows[0].name;});
+ if(r==="district")await ctx.reply("Quartier introuvable. Consulte /city.");else if(r==="here")await ctx.reply("Tu es déjà dans ce quartier.");else if(r==="funds")await ctx.reply("Il te faut 50 ₡ pour te déplacer.");else await ctx.reply(`🚕 Tu arrives à <b>${safe(r)}</b>. Frais : 50 ₡.`,{parse_mode:"HTML"});
+}
+export async function leaderboardCommand(ctx:Context){
+ const r=await pool.query<{display_name:string;level:number;reputation:number;cash:string}>("SELECT display_name,level,reputation,cash::text FROM players ORDER BY reputation DESC,level DESC,cash DESC LIMIT 10");
+ await long(ctx,head("🏆","Classement des citoyens"),r.rows.map((p,i)=>`${i+1}. <b>${safe(p.display_name)}</b> — niv. ${p.level}\n🏅 ${p.reputation} réputation · 💵 ${money(p.cash)}`).length?r.rows.map((p,i)=>`${i+1}. <b>${safe(p.display_name)}</b> — niv. ${p.level}\n🏅 ${p.reputation} réputation · 💵 ${money(p.cash)}`):["Aucun citoyen classé."]);
+}
+export async function businessesCommand(ctx:Context){
+ const r=await pool.query<{id:number;name:string;sector:string;district:string|null;share_price:string;reputation:number;description:string}>("SELECT b.id,b.name,b.sector,d.name district,b.share_price::text,b.reputation,b.description FROM city_businesses b LEFT JOIN districts d ON d.id=b.district_id ORDER BY b.reputation DESC");
+ const items=r.rows.map(b=>`<b>#${b.id} · ${safe(b.name)}</b>\n${safe(b.sector)} · ${safe(b.district??"Ville")}\nAction : <b>${money(b.share_price)}</b> · Réputation : ${b.reputation}/100\n${safe(b.description)}`);
+ await long(ctx,head("🏢","Tissu économique"),[...(items.length?items:["Aucune entreprise enregistrée."]),"<i>/invest ID NOMBRE_ACTIONS — investir dans une entreprise</i>"]);
+}
+export async function investCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;const [a,b]=args(ctx),id=Number(a),qty=Number(b);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(qty)||qty<1||qty>100000){await ctx.reply("Usage : /invest ID NOMBRE_ACTIONS — voir /businesses");return;}
+ const r=await tx(async c=>{const q=await c.query<{name:string;share_price:string;total_shares:number}>("SELECT name,share_price::text,total_shares FROM city_businesses WHERE id=$1 FOR UPDATE",[id]);if(!q.rows[0])return "business";const cost=BigInt(q.rows[0].share_price)*BigInt(qty);
+  const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!cash.rows[0]||BigInt(cash.rows[0].cash)<cost)return "funds";
+  const h=await c.query<{quantity:number}>("SELECT quantity FROM player_business_shares WHERE player_id=$1 AND business_id=$2 FOR UPDATE",[p.id,id]);if((h.rows[0]?.quantity??0)+qty>q.rows[0].total_shares)return "limit";
+  await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[cost.toString(),p.id]);await c.query("INSERT INTO player_business_shares(player_id,business_id,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,business_id) DO UPDATE SET quantity=player_business_shares.quantity+EXCLUDED.quantity",[p.id,id,qty]);await action(c,p.id,"business_investment",{business_id:id,quantity:qty,cost:cost.toString()});return {name:q.rows[0].name,cost};});
+ if(typeof r==="string"){await ctx.reply(r==="business"?"Entreprise introuvable.":r==="funds"?"Liquidités insuffisantes.":"Actions disponibles dépassées.");return;}
+ await ctx.reply(`<b>📈 Investissement confirmé</b>\n${qty} action(s) de <b>${safe(r.name)}</b> acquise(s) pour <b>${money(r.cost)}</b>.`,{parse_mode:"HTML"});
+}
+export async function marketCommand(ctx:Context){
+ const r=await pool.query<{symbol:string;name:string;price:string;change_24h:string;district:string|null}>("SELECT c.symbol,c.name,c.price::text,c.change_24h::text,d.name district FROM crypto_assets c LEFT JOIN districts d ON d.id=c.district_id ORDER BY c.symbol");
+ const items=r.rows.map(a=>`<b>${a.symbol}</b> · ${safe(a.name)}\nPrix : <b>${money(a.price)}</b> · 24 h : ${Number(a.change_24h)>=0?"🟢":"🔴"} ${a.change_24h}%\nOrigine : ${safe(a.district??"LÜRK CITY")}`);
+ await long(ctx,head("📈","LÜRK EXCHANGE"),[...items,"<i>/buy BTC 2 · acheter 2 unités\n/sell BTC 1 · vendre 1 unité\n/portfolio · consulter tes actifs</i>"]);
+}
+export async function tradeCommand(ctx:Context,side:"buy"|"sell"){
+ const p=await requirePlayer(ctx);if(!p)return;const [s,q]=args(ctx),symbol=s?.toUpperCase(),qty=Number(q);if(!symbol||!Number.isSafeInteger(qty)||qty<1||qty>100000){await ctx.reply(`Usage : /${side} SYMBOLE QUANTITÉ`);return;}
+ const r=await tx(async c=>{const a=await c.query<{name:string;price:string}>("SELECT name,price::text FROM crypto_assets WHERE symbol=$1 FOR UPDATE",[symbol]);if(!a.rows[0])return "asset";const total=BigInt(a.rows[0].price)*BigInt(qty);
+  if(side==="buy"){const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!cash.rows[0]||BigInt(cash.rows[0].cash)<total)return "funds";await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[total.toString(),p.id]);await c.query("INSERT INTO player_crypto_holdings(player_id,asset_symbol,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,asset_symbol) DO UPDATE SET quantity=player_crypto_holdings.quantity+EXCLUDED.quantity",[p.id,symbol,qty]);}
+  else{const h=await c.query<{quantity:string}>("SELECT quantity::text FROM player_crypto_holdings WHERE player_id=$1 AND asset_symbol=$2 FOR UPDATE",[p.id,symbol]);if(!h.rows[0]||BigInt(h.rows[0].quantity)<BigInt(qty))return "holding";await c.query("UPDATE player_crypto_holdings SET quantity=quantity-$1 WHERE player_id=$2 AND asset_symbol=$3",[qty,p.id,symbol]);await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[total.toString(),p.id]);}
+  await action(c,p.id,`crypto_${side}`,{symbol,quantity:qty,total:total.toString()});return {name:a.rows[0].name,total};});
+ if(typeof r==="string"){await ctx.reply(r==="asset"?"Actif introuvable. Consulte /market.":r==="funds"?"Liquidités insuffisantes.":"Tu ne possèdes pas assez d'unités.");return;}
+ await ctx.reply(`<b>${side==="buy"?"🟢 Achat":"🔴 Vente"} exécuté(e)</b>\n${qty} unité(s) de <b>${safe(symbol)}</b> · ${safe(r.name)}\nMontant : <b>${money(r.total)}</b>`,{parse_mode:"HTML"});
+}
+export async function portfolioCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;
+ const [a,b]=await Promise.all([
+ pool.query<{symbol:string;name:string;quantity:string;price:string}>("SELECT h.asset_symbol symbol,c.name,h.quantity::text,c.price::text FROM player_crypto_holdings h JOIN crypto_assets c ON c.symbol=h.asset_symbol WHERE h.player_id=$1 AND h.quantity>0 ORDER BY h.asset_symbol",[p.id]),
+ pool.query<{name:string;quantity:number;price:string}>("SELECT b.name,s.quantity,b.share_price::text price FROM player_business_shares s JOIN city_businesses b ON b.id=s.business_id WHERE s.player_id=$1 AND s.quantity>0 ORDER BY b.name",[p.id])]);
+ const items=[...a.rows.map(x=>`🪙 <b>${x.symbol}</b> · ${safe(x.name)} — ${x.quantity} unité(s)\nValeur : ${money(BigInt(x.quantity)*BigInt(x.price))}`),...b.rows.map(x=>`🏢 <b>${safe(x.name)}</b> — ${x.quantity} action(s)\nValeur : ${money(BigInt(x.quantity)*BigInt(x.price))}`)];
+ await long(ctx,head("💼","Portefeuille"),items.length?items:["Ton portefeuille est vide."]);
+}
+export async function missionsCommand(ctx:Context){
+ const r=await pool.query<{title:string;description:string;severity:number;district:string|null}>("SELECT e.title,e.description,e.severity,d.name district FROM world_events e LEFT JOIN districts d ON d.id=e.district_id WHERE e.status='active' AND (e.expires_at IS NULL OR e.expires_at>NOW()) ORDER BY e.severity DESC,e.created_at DESC LIMIT 8");
+ await long(ctx,head("🎯","Opportunités & missions"),r.rows.map(e=>`<b>◈ ${safe(e.title)}</b> · danger ${e.severity}/5\n${safe(e.description)}\n📍 ${safe(e.district??"Toute la ville")}`).length?r.rows.map(e=>`<b>◈ ${safe(e.title)}</b> · danger ${e.severity}/5\n${safe(e.description)}\n📍 ${safe(e.district??"Toute la ville")}`):["Aucune mission urgente. Reste attentif aux mouvements de la ville."]);
+}
+export async function intelCommand(ctx:Context){
+ const r=await pool.query<{title:string;description:string;source_type:string;created_at:Date}>("SELECT title,description,source_type,created_at FROM world_events WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY created_at DESC LIMIT 6");
+ const items=r.rows.map(e=>`<b>◈ ${safe(e.title)}</b>\n${safe(e.description)}\n<code>SOURCE : ${safe(e.source_type.toUpperCase())} · ${new Date(e.created_at).toLocaleString("fr-FR")}</code>`);
+ await long(ctx,head("🕵️","LÜRK INTELLIGENCE"),items.length?items:["Aucun signal exploitable pour le moment."]);
+}
+export async function newsCommand(ctx:Context){
+ const r=await pool.query<{title:string;description:string;severity:number}>("SELECT title,description,severity FROM world_events WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY created_at DESC LIMIT 5");
+ await long(ctx,head("📰","LÜRK NEWS"),r.rows.map(e=>`<b>• ${safe(e.title)}</b> · intensité ${e.severity}/5\n${safe(e.description)}`).length?r.rows.map(e=>`<b>• ${safe(e.title)}</b> · intensité ${e.severity}/5\n${safe(e.description)}`):["La ville est calme… pour l'instant."]);
+}
+export async function helpCommand(ctx:Context){
+ await long(ctx,head("📖","Guide du citoyen"),[
+ "<b>👤 PERSONNAGE</b>\n/start · /menu · /profile · /top",
+ "<b>💰 ARGENT & ACTIVITÉ</b>\n/bank · /daily · /work",
+ "<b>🗺️ VILLE</b>\n/city · /travel quartier · /news · /missions · /intel",
+ "<b>📊 ÉCONOMIE</b>\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
+ "<i>Les commandes et les boutons du menu sont disponibles à tout moment.</i>"
+ ]);
 }
