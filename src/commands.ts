@@ -15,9 +15,10 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("⚒️ Travailler","menu:work"),Markup.button.callback("🎁 Prime quotidienne","menu:daily")],
  [Markup.button.callback("🗺️ Explorer la ville","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
  [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("🏴 Organisations","menu:organizations")],
+ [Markup.button.callback("🏛️ Institutions","menu:institutions"),Markup.button.callback("👥 Population","menu:population")],
  [Markup.button.callback("🕶️ Réseaux criminels","menu:gangs"),Markup.button.callback("🎯 Missions","menu:missions")],
  [Markup.button.callback("🕵️ Renseignements","menu:intel"),Markup.button.callback("🤝 Contrats","menu:contracts")],
- [Markup.button.callback("👥 Population","menu:population"),Markup.button.callback("🏅 Titres","menu:titles")],
+ [Markup.button.callback("🏅 Titres","menu:titles")],
  [Markup.button.callback("📖 Toutes les commandes","menu:help")]
 ]);
 type Player = {id:string;display_name:string;cash:string;bank_balance:string;level:number;experience:string;reputation:number;energy:number;district_name:string|null};
