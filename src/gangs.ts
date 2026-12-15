@@ -23,7 +23,7 @@ export async function gangsCommand(ctx:Context){
 ⭐ Influence : ${g.influence}/100 · 📍 ${esc(g.district_slug)}
 👤 ${esc(g.leader)} — ${esc(g.leader_role)}
 ${esc(g.description)}`);
- await ctx.reply("<b>🏴 LES RÉSEAUX DE LÜRK CITY</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n"+(current?"Ton affiliation : <b>"+esc(current.name)+"</b> · "+esc(current.member_rank):"Tu n'appartiens à aucun réseau.")+"\n\n"+lines.join("\n\n")+"\n\n<i>Personne n'est recruté automatiquement. Les recruteurs doivent d'abord te remarquer.</i>",{parse_mode:"HTML"});
+ await ctx.reply("<b>🏴 LES RÉSEAUX DE LÜRK CITY</b>\n<code>────────────────────</code>\n"+(current?"Ton affiliation : <b>"+esc(current.name)+"</b> · "+esc(current.member_rank):"Tu n'appartiens à aucun réseau.")+"\n\n"+lines.join("\n\n")+"\n\n<i>Personne n'est recruté automatiquement. Les recruteurs doivent d'abord te remarquer.</i>",{parse_mode:"HTML"});
 }
 
 export async function streetCommand(ctx:Context){
@@ -56,7 +56,7 @@ export async function streetCommand(ctx:Context){
     ON CONFLICT(player_id,gang_id) DO NOTHING RETURNING id`,
    [p.id,p.level,p.reputation+job.rep,progress.rows[0]?.completed_jobs??1,p.crimes_committed+(earned===job.reward?1:0)]);
   await c.query("COMMIT");
-  await ctx.reply("<b>🌒 PETITE MISSION DE RUE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n<b>"+esc(job.name)+"</b>\n"+esc(job.story)+"\n\n"+(earned===job.reward?"<b>Mission réussie</b>":"Mission partiellement ratée")+"\n💵 Gain : <b>+"+money(earned)+"</b> · ✨ +"+job.xp+" XP\n⭐ Réputation de rue : +"+job.rep+"\n\n📊 Épreuves accomplies : "+(progress.rows[0]?.completed_jobs??1)+"\n🤝 Nouvelles propositions : "+offers.rowCount+"\n\n/gangoffers pour consulter tes contacts.",{parse_mode:"HTML"});
+  await ctx.reply("<b>🌒 PETITE MISSION DE RUE</b>\n<code>────────────────────</code>\n<b>"+esc(job.name)+"</b>\n"+esc(job.story)+"\n\n"+(earned===job.reward?"<b>Mission réussie</b>":"Mission partiellement ratée")+"\n💵 Gain : <b>+"+money(earned)+"</b> · ✨ +"+job.xp+" XP\n⭐ Réputation de rue : +"+job.rep+"\n\n📊 Épreuves accomplies : "+(progress.rows[0]?.completed_jobs??1)+"\n🤝 Nouvelles propositions : "+offers.rowCount+"\n\n/gangoffers pour consulter tes contacts.",{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[street] mission failed",e);await ctx.reply("Impossible de lancer cette mission pour le moment.");}finally{c.release();}
 }
 
