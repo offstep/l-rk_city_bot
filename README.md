@@ -59,15 +59,17 @@ The root URL performs a real database health check and returns HTTP 503 if Postg
 - `/profile` — player statistics
 - `/city` — city districts
 - `/news` — active world events
-- `/npc` — NPC roster
-- `/npc nyx` — open an NPC dossier
-- `/npc agenda` — published presence windows\n- `/send @username 500` — player-to-player transfer\n- `/pay npc nyx 300` — pay an NPC\n- `/pay business 2 1000` — pay a company\n- `/history` — recent money movements\n- `/contracts` — daily solo objectives\n- `/contract claim shift` — claim a completed contract reward
-- `/npc` — NPC roster
-- `/npc nyx` — open an NPC dossier
-- `/npc agenda` — published presence windows
-- `/npc` — NPC roster
-- `/npc nyx` — open an NPC dossier
-- `/npc agenda` — published presence windows
+- `/npc` — known NPC roster
+- `/npc Raymond` — Raymond Reddington's dossier
+- `/npc Dembe` — Dembe Zuma's dossier
+- `/npc agenda` — known NPC schedules
+- `/relations` — known NPC alliances, rivalries, debts and partnerships
+- `/send @username 500` — player-to-player transfer
+- `/pay npc nyx 300` — pay an NPC
+- `/pay business 2 1000` — pay a company
+- `/history` — recent money movements
+- `/contracts` — daily solo objectives
+- `/contract claim shift` — claim a completed contract reward
 - `/help` — command guide
 
 ## Quality checks
