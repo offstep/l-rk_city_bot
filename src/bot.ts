@@ -18,6 +18,13 @@ import {
 } from "./commands.js";
 
 export const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN,{handlerTimeout:8_000});
+
+// Native Telegram typing indicator for commands and inline-menu actions.
+bot.use(async (ctx,next)=>{
+ const chatId=ctx.chat?.id;
+ if(chatId) void ctx.telegram.sendChatAction(chatId,"typing").catch(()=>undefined);
+ return next();
+});
 bot.start(startCommand);
 bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
