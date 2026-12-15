@@ -62,8 +62,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   const update = req.body;
   try {
-    // Claim each Telegram update once. A failed handler releases the claim so
-    // Telegram can retry; already completed updates are acknowledged safely.
     const claim = await pool.query(
       `INSERT INTO telegram_updates (update_id, status)
        VALUES ($1, 'processing')
@@ -93,6 +91,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       "UPDATE telegram_updates SET status = 'processed', processed_at = NOW() WHERE update_id = $1",
       [update.update_id]
     );
+
+    // Keep the deduplication table bounded while retaining a generous retry window.
+    if (update.update_id % 500 === 0) {
+      try {
+        await pool.query("DELETE FROM telegram_updates WHERE received_at < NOW() - INTERVAL '30 days'");
+      } catch (cleanupError) {
+        console.warn("[telegram] Update-retention cleanup failed:", cleanupError instanceof Error ? cleanupError.message : "Unknown database error");
+      }
+    }
+
     console.info(`[telegram] Update ${update.update_id} processed.`);
     respond(res, 200, "OK");
   } catch (error) {
