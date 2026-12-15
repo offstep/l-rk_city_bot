@@ -18,7 +18,7 @@ const scenes:Record<string,string[]> = {
  vincenzo:["Un inconnu te remet une carte sans nom. Au dos : « Les équilibres changent. Choisis soigneusement tes prochains alliés. »","Un message passe par trois intermédiaires : Vincenzo sait que tu es actif. Il n'a pas encore décidé pourquoi cela l'intéresse."]
 };
 export async function npcCommand(ctx:Context){
- const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/).slice(1).join(" ").toLowerCase();
+ const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1).join(" ").toLowerCase();
  const r=await pool.query<Npc>("SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence FROM npc_characters WHERE status='active' ORDER BY influence DESC");
  if(!raw || raw==="liste"){
   const lines=r.rows.map(n=>`🤖 <b>${esc(n.display_name)}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
@@ -28,7 +28,7 @@ export async function npcCommand(ctx:Context){
   const lines=r.rows.map(n=>`<b>${esc(n.display_name)}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
   await ctx.reply("<b>🗓️ AGENDA DES PRÉSENCES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Les horaires annoncent des fenêtres possibles, pas une garantie de rencontre.</i>",{parse_mode:"HTML"});return;
  }
- const key=aliases[raw]??raw.replace(/\\s+/g,"");
+ const key=aliases[raw]??raw.replace(/\s+/g,"");
  const n=r.rows.find(x=>x.id===key||x.display_name.toLowerCase()===raw);
  if(!n){await ctx.reply("Dossier introuvable. Utilise /npc pour voir les présences connues.");return;}
  const recent=await pool.query<{interaction_type:string;outcome:string;created_at:Date}>("SELECT interaction_type,outcome,created_at FROM npc_interactions WHERE npc_id=$1 ORDER BY created_at DESC LIMIT 3",[n.id]);
