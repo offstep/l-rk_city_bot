@@ -27,6 +27,7 @@ bot.use(async (ctx,next)=>{
  if(chatId) void ctx.telegram.sendChatAction(chatId,"typing").catch(()=>undefined);
  return next();
 });
+bot.use(policeGate);
 bot.start(startCommand);
 bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
