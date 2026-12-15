@@ -1,5 +1,6 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
+import { crimeNarration } from "./narrative.js";
 
 type CrimeType = "robbery" | "cyber" | "heist";
 type Stage = { title:string; story:string; a:string; b:string; risk:number };
@@ -85,13 +86,13 @@ export async function crimeCommand(ctx:Context){
     await c.query("UPDATE player_crime_operations SET status='failed',last_choice=$1,outcome='Échec du scénario; perte de liquidités et hausse de la pression policière.',updated_at=NOW(),completed_at=NOW() WHERE id=$2",[choice,id]);
     await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_failed',$2)",[p.id,JSON.stringify({operation_id:id,stage:op.current_stage,fine})]);
     await c.query("COMMIT");
-    await ctx.reply("🚨 <b>SCÉNARIO COMPROMIS</b>\nL'équipe échoue à l'étape « "+esc(stage.title)+" ».\nPerte simulée : "+money(fine)+"\nNiveau de recherche : +1\n\nLa ville garde une trace de cette tentative.",{parse_mode:"HTML"});return;
+    await ctx.reply(crimeNarration(op.crime_type,op.current_stage,stage.title,false)+"\n\n🚨 <b>SCÉNARIO COMPROMIS</b>\nPerte simulée : "+money(fine)+"\nNiveau de recherche : +1\nLa ville garde une trace de cette tentative.",{parse_mode:"HTML"});return;
    }
    if(op.current_stage<3){
     await c.query("UPDATE player_crime_operations SET current_stage=current_stage+1,risk_score=$1,last_choice=$2,updated_at=NOW() WHERE id=$3",[nextRisk,choice,id]);
     await c.query("COMMIT");
     const following=plans[op.crime_type][op.current_stage]!;
-    await ctx.reply("✅ <b>ÉTAPE VALIDÉE</b>\n"+stage.title+" est terminée.\n\n<b>ACTE "+(op.current_stage+1)+" — "+following.title+"</b>\n"+following.story+"\n\nA) "+following.a+"\nB) "+following.b+"\n\n/crime choose "+id+" A ou B",{parse_mode:"HTML"});return;
+    await ctx.reply(crimeNarration(op.crime_type,op.current_stage,stage.title,true)+"\n\n<b>ACTE "+(op.current_stage+1)+" — "+following.title+"</b>\n"+following.story+"\n\n🅰️ "+following.a+"\n🅱️ "+following.b+"\n\n/crime choose "+id+" A ou B",{parse_mode:"HTML"});return;
    }
    const base=op.crime_type==="robbery"?850:op.crime_type==="cyber"?1200:2600;
    const payout=Math.floor(base*(0.8+Math.random()*0.5));
@@ -99,7 +100,7 @@ export async function crimeCommand(ctx:Context){
    await c.query("UPDATE player_crime_operations SET status='success',payout=$1,last_choice=$2,outcome='Scénario fictif terminé.',updated_at=NOW(),completed_at=NOW() WHERE id=$3",[payout,choice,id]);
    await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_completed',$2)",[p.id,JSON.stringify({operation_id:id,crime_type:op.crime_type,payout})]);
    await c.query("COMMIT");
-   await ctx.reply("🏁 <b>SCÉNARIO TERMINÉ</b>\n"+label(op.crime_type)+" réussi.\n💰 Récompense : +"+money(payout)+"\n✨ +45 XP · ⭐ +8 réputation\n🚨 Niveau de recherche : +1\n\nTon nom circule désormais dans les rues de LÜRK CITY.",{parse_mode:"HTML"});
+   await ctx.reply(crimeNarration(op.crime_type,op.current_stage,stage.title,true)+"\n\n🏁 <b>SCÉNARIO TERMINÉ</b>\n"+label(op.crime_type)+" réussi.\n💰 Récompense : +"+money(payout)+"\n✨ +45 XP · ⭐ +8 réputation\n🚨 Niveau de recherche : +1\nTon nom circule désormais dans les rues de LÜRK CITY.",{parse_mode:"HTML"});
   }catch(e){await c.query("ROLLBACK");console.error("[crime] choose",e);await ctx.reply("Impossible d'enregistrer ton choix.");}finally{c.release();}
   return;
  }
