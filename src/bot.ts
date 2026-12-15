@@ -92,6 +92,7 @@ bot.action("menu:gangs",async ctx=>{await ctx.answerCbQuery();await gangsCommand
 bot.action("menu:crimes",async ctx=>{await ctx.answerCbQuery();await crimeCommand(ctx);});
 bot.action("menu:police",async ctx=>{await ctx.answerCbQuery();await policeCommand(ctx);});
 bot.action("menu:jail",async ctx=>{await ctx.answerCbQuery();await jailCommand(ctx);});
+bot.action("menu:court",async ctx=>{await ctx.answerCbQuery();await courtCommand(ctx);});
 bot.action("menu:help",async ctx=>{await ctx.answerCbQuery();await helpCommand(ctx);});
 
 bot.on("text",unknownCommandReply);
