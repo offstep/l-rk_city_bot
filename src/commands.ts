@@ -1,11 +1,8 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
+import { formatInteger } from "./format.js";
 
 const TELEGRAM_SAFE_LIMIT = 3_500;
-
-function formatInteger(value: string | number | bigint): string {
-  return new Intl.NumberFormat("fr-FR").format(BigInt(value));
-}
 
 async function replyLongMessage(ctx: Context, title: string, sections: string[]): Promise<void> {
   let message = title;
