@@ -12,7 +12,7 @@ export async function pathCommand(ctx:Context){
   if(!q.rows[0]?.eligible){await ctx.reply("La Haute Société est réservée aux propriétaires d'entreprise et fondateurs de corporations.");return;}
  }
  if(text==="underworld"){
-  const q=await pool.query("SELECT EXISTS(SELECT 1 FROM organization_members m JOIN player_organizations o ON o.id=m.organization_id WHERE m.player_id=$1 AND o.organization_type IN ('gang','cartel','mafia')) eligible",[x.id]);
+  const q=await pool.query("SELECT EXISTS(SELECT 1 FROM organization_members m JOIN player_organizations o ON o.id=m.organization_id WHERE m.player_id=$1 AND o.organization_type IN ('gang','cartel','mafia')) OR EXISTS(SELECT 1 FROM player_npc_gangs WHERE player_id=$1) eligible",[x.id]);
   if(!q.rows[0]?.eligible){await ctx.reply("L'Underworld est réservé aux membres d'un gang, d'une mafia ou d'un cartel.");return;}
  }
  await pool.query("UPDATE players SET social_path=$1 WHERE id=$2",[text,x.id]);
