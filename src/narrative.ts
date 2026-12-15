@@ -2,6 +2,7 @@ import type { Context } from "telegraf";
 import { pool } from "./db.js";
 
 type CrimeKind = "robbery" | "cyber" | "heist";
+const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const choose = <T,>(items:T[]):T => items[Math.floor(Math.random()*items.length)]!;
 const pick = (items:string[]) => choose(items);
 const lines = {
