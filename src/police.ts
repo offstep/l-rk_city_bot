@@ -3,7 +3,7 @@ import { pool } from "./db.js";
 
 const money=(n:number)=>n.toLocaleString("fr-FR")+" ₡";
 const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const bar="━━━━━━━━━━━━━━━━━━━━";
+const bar="────────────────────";
 const arrestLines=[
  "Les agents de la brigade urbaine te reconnaissent à la sortie d'une ruelle. Après vérification de ton dossier, tu es placé en garde à vue.",
  "Un contrôle de routine tourne court : ton signalement remonte sur le terminal de la patrouille. Les policiers procèdent à ton arrestation.",
