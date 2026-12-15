@@ -187,7 +187,7 @@ export async function newsCommand(ctx:Context){
 
 export async function createBusinessCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
- const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\\/business\\s+create\\s+/i,"");
+ const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\/business\s+create\s+/i,"");
  const parts=raw.split("|").map(x=>x.trim());
  if(parts.length!==3||parts.some(x=>!x)||parts[0].length>80||parts[1].length>50||parts[2].length>400){
   await ctx.reply("Utilisation : /business create Nom | Secteur | Description");return;
