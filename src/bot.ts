@@ -1,5 +1,5 @@
 import { Telegraf } from "telegraf";
-import { npcCommand, maybeNpcIntervention, npcEncounterAction } from "./npc.js";
+import { npcCommand, maybeNpcIntervention, npcEncounterAction, playerStatsCommand } from "./npc.js";
 import { config } from "./config.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
@@ -65,7 +65,7 @@ bot.command("titles",titlesCommand);
 bot.command("missions",missionsCommand);
 bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
-bot.command("npc",npcCommand);
+bot.command("npc",npcCommand);\nbot.command("stats",playerStatsCommand);
 bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
  const action=ctx.match[1] as "talk"|"recruit"|"negotiate";
  const encounterId=ctx.match[2]!;
