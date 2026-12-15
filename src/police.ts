@@ -40,6 +40,14 @@ export async function policeEncounter(ctx:Context,playerId:string){
  return true;
 }
 
+
+export async function maybePolicePatrol(ctx:Context){
+ if(!ctx.from)return false;
+ const r=await pool.query<{id:string}>("SELECT id FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ if(!r.rows[0])return false;
+ return policeEncounter(ctx,r.rows[0].id);
+}
+
 export async function policeCommand(ctx:Context){
  if(!ctx.from)return;
  const q=await pool.query<{id:string;display_name:string;wanted_level:number;jailed_until:Date|null;jail_reason:string|null;district_name:string|null}>(
@@ -79,7 +87,7 @@ export async function jailCommand(ctx:Context){
 export async function policeGate(ctx:any,next:()=>Promise<void>){
  const user=ctx.from;if(!user)return next();
  const messageText=ctx.message&&"text" in ctx.message?ctx.message.text as string:"";
- const command=messageText.startsWith("/")?messageText.slice(1).split(/[ @]/)[0].toLowerCase():"";
+ const command=messageText.startsWith("/")?(messageText.slice(1).split(/[ @]/)[0]??"").toLowerCase():"";
  const allowed=["start","help","menu","profile","police","jail","lawyer","scene","dialogue"];
  if(command&&allowed.includes(command))return next();
  // Keep read-only menu navigation available, but stop actions while detained.
