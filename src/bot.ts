@@ -48,6 +48,8 @@ bot.action("menu:news",async ctx=>{await ctx.answerCbQuery();await newsCommand(c
 bot.action("menu:work",async ctx=>{await ctx.answerCbQuery();await workCommand(ctx);});
 bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand(ctx);});
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
+bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
+bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);});
 
 bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await missionsCommand(ctx);});
 bot.action("menu:intel",async ctx=>{await ctx.answerCbQuery();await intelCommand(ctx);});
