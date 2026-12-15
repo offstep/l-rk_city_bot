@@ -207,7 +207,8 @@ export async function populationCommand(ctx:Context){
  ]);
  await ctx.reply(`<b>👥 POPULATION DE LÜRK CITY</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n<b>Habitants PNJ</b> : ${npcs.rows[0]?.total??0}\nActifs : ${npcs.rows[0]?.active??0}\n\n<b>Citoyens joueurs</b> : ${players.rows[0]?.total??0}\nActifs sur 24 h : ${players.rows[0]?.online??0}\n\n<i>Les habitants et les joueurs partagent la même ville, ses quartiers, ses relations et son économie.</i>`,{parse_mode:"HTML"});
 }
-\nexport async function helpCommand(ctx:Context){
+
+export async function helpCommand(ctx:Context){
  await long(ctx,head("📖","Guide du citoyen"),[
  "<b>👤 PERSONNAGE</b>\\n/start · /menu · /profile · /top · /titles · /population",
  "<b>💰 ARGENT & ACTIVITÉ</b>\\n/daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
