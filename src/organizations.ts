@@ -4,7 +4,7 @@ const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,
 const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
 async function getPlayer(ctx:Context){
  if(!ctx.from)return null;
- const r=await pool.query<{id:string;cash:string;district_id:string|null;display_name:string}>("SELECT id,cash::text,district_id,display_name,level,reputation FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const r=await pool.query<{id:string;cash:string;district_id:string|null;display_name:string;level:number;reputation:number}>("SELECT id,cash::text,district_id,display_name,level,reputation FROM players WHERE telegram_id=$1",[ctx.from.id]);
  return r.rows[0]??null;
 }
 export async function organizationCommand(ctx:Context){
