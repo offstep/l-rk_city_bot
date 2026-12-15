@@ -63,7 +63,7 @@ export async function crimeCommand(ctx:Context){
    const r=await pool.query<{id:string}>("INSERT INTO player_crime_operations(player_id,crime_type,target_label) VALUES($1,$2,$3) RETURNING id",[p.id,kind,safeTarget]);
    const first=plans[kind][0]!;
    await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_started',$2)",[p.id,JSON.stringify({operation_id:r.rows[0]?.id,crime_type:kind})]);
-   await ctx.reply("🎬 <b>SCÉNARIO LANCÉ · DOSSIER #"+r.rows[0]?.id+"</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n🎭 "+label(kind)+"\n📍 Décor : "+esc(safeTarget)+"\n\n<b>CHAPITRE 01/03 · "+first.title.toUpperCase()+"</b>\n"+first.story+"\n\n<code>CHOISIS TA SUITE</code>\n🅰️ "+first.a+"\n🅱️ "+first.b+"\n\n<code>/crime choose "+r.rows[0]?.id+" A</code>\n<code>/crime choose "+r.rows[0]?.id+" B</code>",{parse_mode:"HTML"});
+   await ctx.reply("🎬 <b>SCÉNARIO LANCÉ · DOSSIER #"+r.rows[0]?.id+"</b>\n<code>────────────────────</code>\n\n🎭 "+label(kind)+"\n📍 Décor : "+esc(safeTarget)+"\n\n<b>CHAPITRE 01/03 · "+first.title.toUpperCase()+"</b>\n"+first.story+"\n\n<code>CHOISIS TA SUITE</code>\n🅰️ "+first.a+"\n🅱️ "+first.b+"\n\n<code>/crime choose "+r.rows[0]?.id+" A</code>\n<code>/crime choose "+r.rows[0]?.id+" B</code>",{parse_mode:"HTML"});
   }catch(e){if((e as {code?:string})?.code==="23505")await ctx.reply("Tu as déjà une opération en cours. Termine-la ou utilise /crime abandon.");else{console.error("[crime] start",e);await ctx.reply("Impossible de lancer ce scénario.");}}return;
  }
  if(sub==="choose"){
