@@ -9,6 +9,7 @@ import { businessManageCommand } from "./business_simulation.js";
 import { criminalContractCommand } from "./criminal_contracts.js";
 import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
+import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import {
  businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
  leaderboardCommand,menuCommand,missionsCommand,newsCommand,
@@ -21,7 +22,9 @@ bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
 bot.command("profile",profileCommand);
 bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
-bot.command("work",async ctx=>{await workCommand(ctx);await maybeNpcIntervention(ctx,"work");});
+bot.command("work",async ctx=>{await workCommand(ctx);await maybeCareerOffer(ctx);await maybeNpcIntervention(ctx,"work");});
+bot.command("career",careerCommand);
+bot.command("jobaccept",acceptJobCommand);
 bot.command("city",cityCommand);
 bot.command("travel",async ctx=>{await travelCommand(ctx);await maybeNpcIntervention(ctx,"travel");});
 bot.command("top",leaderboardCommand);
