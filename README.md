@@ -28,7 +28,7 @@ Apply SQL files in `migrations/` in numeric order before deploying code that dep
 - `0003_playable_city.sql` — city economy and player assets.
 - `0004_npc_world.sql` — persistent NPC profiles and interaction history.
 - `0005_npc_economy.sql` — NPC wealth, reputation and evolving fortunes.
-- `0006_population_and_spawn_rules.sql` — 120 named NPCs, hidden discoveries, rarity and conditional appearances.\n- `0007_npc_civil_identities.sql` — civil identities and aliases for the seven central characters.\n- `0008_additional_city_population.sql` — 200 additional residents, specialists and hidden actors.\n- `0009_city_economy_and_contracts.sql` — secure money transfers, company treasuries and daily solo contracts.
+- `0006_population_and_spawn_rules.sql` — 120 named NPCs, hidden discoveries, rarity and conditional appearances.\n- `0007_npc_civil_identities.sql` — civil identities and aliases for the seven central characters.\n- `0008_additional_city_population.sql` — 200 additional residents, specialists and hidden actors.\n- `0009_city_economy_and_contracts.sql` — secure money transfers and daily solo contracts.\n- `0010_npc_relationships_and_red.sql` — NPC relationships, Raymond Reddington and Dembe.\n- `0011_player_titles_and_player_economy.sql` — 29 player titles, ownership tables and removal of pre-installed financial assets.
 
 ## Local development
 
@@ -56,7 +56,7 @@ The root URL performs a real database health check and returns HTTP 503 if Postg
 ## Commands
 
 - `/start` — create or refresh the player profile
-- `/profile` — player statistics
+- `/profile` — personal dossier and unlocked titles\n- `/titles` — all 29 LURK titles\n- `/population` — NPC residents and registered players
 - `/city` — city districts
 - `/news` — active world events
 - `/npc` — known NPC roster
@@ -66,7 +66,7 @@ The root URL performs a real database health check and returns HTTP 503 if Postg
 - `/relations` — known NPC alliances, rivalries, debts and partnerships
 - `/send @username 500` — player-to-player transfer
 - `/pay npc nyx 300` — pay an NPC
-- `/pay business 2 1000` — pay a company
+- `/pay business 2 1000` — pay a player-created company\n- `/business create Name | Sector | Description` — create a company
 - `/history` — recent money movements
 - `/contracts` — daily solo objectives
 - `/contract claim shift` — claim a completed contract reward
