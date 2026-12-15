@@ -6,6 +6,7 @@ import { npcRelationsCommand } from "./relationships.js";
 import { titlesCommand } from "./titles.js";
 import { organizationCommand, organizationsCommand, foundInstitutionCommand, institutionsCommand } from "./organizations.js";
 import { businessManageCommand } from "./business_simulation.js";
+import { criminalContractCommand } from "./criminal_contracts.js";
 import {
  businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
  leaderboardCommand,menuCommand,missionsCommand,newsCommand,
@@ -25,6 +26,7 @@ bot.command("top",leaderboardCommand);
 bot.command("businesses",businessesCommand);
 bot.command("business",createBusinessCommand);
 bot.command("biz",businessManageCommand);
+bot.command("contracthit",criminalContractCommand);
 bot.command("org",organizationCommand);
 bot.command("orgs",organizationsCommand);
 bot.command("found",foundInstitutionCommand);
