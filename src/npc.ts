@@ -124,9 +124,9 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
 type EncounterAction = "talk" | "recruit" | "negotiate";
 export async function npcEncounterAction(ctx:Context,action:EncounterAction,encounterId:string){
  if(!ctx.from)return;
- const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;wealth:string}>(
+ const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;negotiation:number;leadership:number;wealth:string}>(
  `SELECT c.id,c.player_id,c.npc_id,c.encounter_text,c.status,n.display_name,n.role,n.temperament,n.category,n.influence,
- p.level,p.reputation,p.strength,p.intelligence,p.charisma,p.discipline,p.street_smarts,p.cash::text wealth
+ p.level,p.reputation,p.strength,p.intelligence,p.charisma,p.discipline,p.street_smarts,p.negotiation,p.leadership,p.cash::text wealth
  FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id JOIN players p ON p.id=c.player_id
  WHERE c.id=$1 AND p.telegram_id=$2`,[encounterId,ctx.from.id]);
  const e=result.rows[0];
@@ -158,4 +158,13 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  await ctx.answerCbQuery("Réponse enregistrée.");
  const label=action==="talk"?"DISCUSSION":action==="recruit"?"DEMANDE DE RECRUTEMENT":"NÉGOCIATION";
  await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\\n\\n${extra}\\n\\n<b>Résultat :</b> ${esc(outcome)}\\n<b>Réputation :</b> ${delta>0?"+":""}${delta}\\n\\n<i>La réaction du personnage dépend de tes compétences, de ton niveau, de ta réputation et de son tempérament.</i>`,{parse_mode:"HTML"});
+}
+
+export async function playerStatsCommand(ctx:Context){
+ if(!ctx.from)return;
+ const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number}>(
+ "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const p=r.rows[0];if(!p){await ctx.reply("Commence par /start.");return;}
+ const stats=[["💪 Force",p.strength],["🧠 Intelligence",p.intelligence],["🗣️ Charisme",p.charisma],["🎯 Discipline",p.discipline],["🌃 Instinct de la rue",p.street_smarts],["🫀 Endurance",p.endurance],["👁️ Perception",p.perception],["🤝 Négociation",p.negotiation],["👑 Leadership",p.leadership],["⚡ Dextérité",p.dexterity]];
+ await ctx.reply(`<b>📊 ATTRIBUTS — ${esc(p.display_name.toUpperCase())}</b>\\n<code>━━━━━━━━━━━━━━━━━━━━</code>\\nNiveau : ${p.level} · Réputation : ${p.reputation}/100\\n\\n${stats.map(([name,value])=>`${name} : <b>${value}/100</b>`).join("\\n")}\\n\\n<i>Les attributs influencent les interactions, recrutements et négociations avec les PNJ.</i>`,{parse_mode:"HTML"});
 }
