@@ -1,5 +1,11 @@
 {
-  "regions": [
-    "fra1"
+  "version": 2,
+  "regions": ["fra1"],
+  "builds": [
+    { "src": "api/**/*.ts", "use": "@vercel/node" }
+  ],
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/$1" },
+    { "src": "/(.*)", "dest": "/api/index.ts" }
   ]
 }
