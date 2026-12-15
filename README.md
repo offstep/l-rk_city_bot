@@ -55,7 +55,7 @@ The root URL performs a real database health check and returns HTTP 503 if Postg
 - `/profile` — player statistics
 - `/city` — city districts
 - `/news` — active world events
-- `/npc` — NPC roster\n- `/npc nyx` — open an NPC dossier\n- `/npc agenda` — published presence windows\n- `/help` — command guide
+- `/npc` — NPC roster\n- `/npc nyx` — open an NPC dossier\n- `/npc agenda` — published presence windows\n- `/npc` — NPC roster\n- `/npc nyx` — open an NPC dossier\n- `/npc agenda` — published presence windows\n- `/help` — command guide
 
 ## Quality checks
 
