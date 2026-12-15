@@ -183,7 +183,7 @@ export async function helpCommand(ctx:Context){
  "<b>👤 PERSONNAGE</b>\n/start · /menu · /profile · /top",
  "<b>💰 ARGENT & ACTIVITÉ</b>\n/bank · /daily · /work",
  "<b>🗺️ VILLE</b>\n/city · /travel quartier · /news · /missions · /intel",
- "<b>🤖 PRÉSENCES ARTIFICIELLES</b>\\n/npc · /npc nom · /npc agenda",
+ "<b>🤖 PRÉSENCES ARTIFICIELLES</b>\n/npc · /npc nom · /npc agenda",
  "<b>📊 ÉCONOMIE</b>\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
  "<i>Les commandes et les boutons du menu sont disponibles à tout moment.</i>"
  ]);
