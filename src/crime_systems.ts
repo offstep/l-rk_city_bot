@@ -61,7 +61,7 @@ export async function crimeCommand(ctx:Context){
    const r=await pool.query<{id:string}>("INSERT INTO player_crime_operations(player_id,crime_type,target_label) VALUES($1,$2,$3) RETURNING id",[p.id,kind,safeTarget]);
    const first=plans[kind][0]!;
    await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_started',$2)",[p.id,JSON.stringify({operation_id:r.rows[0]?.id,crime_type:kind})]);
-   await ctx.reply("🎭 <b>OPÉRATION OUVERTE #"+r.rows[0]?.id+"</b>\n"+label(kind)+"\nLieu : "+esc(safeTarget)+"\n\n<b>ACTE 1 — "+first.title+"</b>\n"+first.story+"\n\nA) "+first.a+"\nB) "+first.b+"\n\n/crime choose "+r.rows[0]?.id+" A ou B",{parse_mode:"HTML"});
+   await ctx.reply("🎬 <b>SCÉNARIO LANCÉ · DOSSIER #"+r.rows[0]?.id+"</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n🎭 "+label(kind)+"\n📍 Décor : "+esc(safeTarget)+"\n\n<b>CHAPITRE 01/03 · "+first.title.toUpperCase()+"</b>\n"+first.story+"\n\n<code>CHOISIS TA SUITE</code>\n🅰️ "+first.a+"\n🅱️ "+first.b+"\n\n<code>/crime choose "+r.rows[0]?.id+" A</code>\n<code>/crime choose "+r.rows[0]?.id+" B</code>",{parse_mode:"HTML"});
   }catch(e){if((e as {code?:string})?.code==="23505")await ctx.reply("Tu as déjà une opération en cours. Termine-la ou utilise /crime abandon.");else{console.error("[crime] start",e);await ctx.reply("Impossible de lancer ce scénario.");}}return;
  }
  if(sub==="choose"){
@@ -75,6 +75,8 @@ export async function crimeCommand(ctx:Context){
    const stage=plans[op.crime_type][op.current_stage-1]!;
    const skill=op.crime_type==="cyber"?p.intelligence:op.crime_type==="heist"?Math.floor((p.intelligence+p.stealth)/2):p.stealth;
    const chance=Math.max(18,Math.min(88,58+Math.floor(skill/5)-(stage.risk*8)+(choice==="A"?8:-4)));
+   // Telegram plays its native animated 🎯 roll before the fictional outcome is revealed.
+   await ctx.sendDice({emoji:"🎯"});
    const success=Math.random()*100<chance;
    const nextRisk=Math.min(5,op.risk_score+(choice==="B"?1:0));
    if(!success){
