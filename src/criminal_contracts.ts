@@ -1,7 +1,7 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
+const money=(n:string|number|bigint)=>Number(n).toLocaleString("fr-FR")+" ₡";
 async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.query<{id:string;social_path:string}>("SELECT id,social_path FROM players WHERE telegram_id=$1",[ctx.from.id]);return r.rows[0]??null;}
 export async function criminalContractCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
@@ -9,14 +9,14 @@ export async function criminalContractCommand(ctx:Context){
  const [op,...rest]=text.split(/\s+/);
  if(op==="/contracthit"&&rest[0]==="create"){
   if(!["corporate","high_society"].includes(p.social_path)){await ctx.reply("Seuls les profils Corporate et Haute Société peuvent déposer une demande de contrat.");return;}
-  const raw=rest.slice(1).join(" ").split("|").map(x=>x.trim()),type=raw[0],target=raw[1],brief=raw[2],budget=/^\d+$/.test(raw[3]??"")?BigInt(raw[3]):0n;
+  const raw=rest.slice(1).join(" ").split("|").map(x=>x.trim()),type=raw[0],target=raw[1],brief=raw[2],budget=/^\d+$/.test(raw[3]??"")?BigInt(raw[3]??"0"):0n;
   if(!["surveillance","sabotage","theft","extraction","intimidation","elimination"].includes(type??"")||!target||!brief||budget<=0n){await ctx.reply("Format : /contracthit create surveillance | Cible fictive | Brief narratif | Budget");return;}
   const r=await pool.query("INSERT INTO criminal_contracts(client_player_id,target_description,contract_type,brief,budget) VALUES($1,$2,$3,$4,$5) RETURNING id",[p.id,target,type,brief,budget.toString()]);
   await ctx.reply("📨 <b>DEMANDE PUBLIÉE</b>\nContrat #"+r.rows[0]?.id+" · "+type+"\nCible : "+esc(target)+"\nBudget annoncé : "+money(budget)+"\n\nLes organisations admissibles peuvent négocier. Aucune mission ne démarre sans accord explicite.",{parse_mode:"HTML"});return;
  }
  if(op==="/contracthit"&&rest[0]==="offer"){
   if(p.social_path!=="underworld"){await ctx.reply("Cette action est réservée aux membres de l'Underworld.");return;}
-  const id=Number(rest[1]),price=/^\d+$/.test(rest[2]??"")?BigInt(rest[2]):0n,proposal=rest.slice(3).join(" ");
+  const id=Number(rest[1]),price=/^\d+$/.test(rest[2]??"")?BigInt(rest[2]??"0"):0n,proposal=rest.slice(3).join(" ");
   if(!Number.isSafeInteger(id)||id<1||price<=0n||!proposal){await ctx.reply("Format : /contracthit offer ID prix proposition");return;}
   const org=await pool.query<{id:string;name:string}>("SELECT o.id,o.name FROM player_organizations o JOIN organization_members m ON m.organization_id=o.id WHERE m.player_id=$1 AND o.organization_type IN ('gang','cartel','mafia') ORDER BY CASE o.organization_type WHEN 'cartel' THEN 1 WHEN 'mafia' THEN 2 ELSE 3 END LIMIT 1",[p.id]);
   if(!org.rows[0]){await ctx.reply("Tu dois appartenir à un gang, une mafia ou un cartel pour répondre.");return;}
@@ -38,7 +38,7 @@ export async function criminalContractCommand(ctx:Context){
    await c.query("UPDATE criminal_contracts SET status='accepted',accepted_provider_org_id=$1 WHERE id=$2",[x.organization_id,x.contract_id]);
    const mission=await c.query<{id:string}>("INSERT INTO criminal_missions(contract_id,organization_id) VALUES($1,$2) RETURNING id",[x.contract_id,x.organization_id]);
    const stages=[["Briefing","Le commanditaire transmet le dossier fictionnel et les enjeux.","Demander des précisions","Accepter le dossier",1],["Préparation","L'équipe prépare une approche narrative et répartit les rôles.","Approche discrète","Approche audacieuse",2],["Infiltration","Un imprévu menace la couverture de l'équipe.","Préserver la couverture","Changer de plan",3],["Opération","Le scénario atteint son point de tension. Une décision collective est requise.","Option prudente","Option risquée",4],["Extraction","L'équipe doit gérer les conséquences et protéger ses intérêts.","Sortie négociée","Repli improvisé",3],["Débrief","Le commanditaire évalue le résultat et règle les termes convenus.","Clore le dossier","Ouvrir une suite",1]];
-   for(let i=0;i<stages.length;i++){const s=stages[i];await c.query("INSERT INTO criminal_mission_steps(mission_id,stage,title,narrative,choice_a,choice_b,risk) VALUES($1,$2,$3,$4,$5,$6,$7)",[mission.rows[0]?.id,i+1,s[0],s[1],s[2],s[3],s[4]]);}
+   for(let i=0;i<stages.length;i++){const s=stages[i]!;await c.query("INSERT INTO criminal_mission_steps(mission_id,stage,title,narrative,choice_a,choice_b,risk) VALUES($1,$2,$3,$4,$5,$6,$7)",[mission.rows[0]?.id,i+1,s[0],s[1],s[2],s[3],s[4]]);}
    await c.query("COMMIT");
    await ctx.reply("🤝 <b>ACCORD CONCLU</b>\nMission #"+mission.rows[0]?.id+" créée.\nMontant négocié : "+money(x.offered_price)+"\n\nLa mission commence par le briefing. Les étapes et choix seront joués séparément ; rien n'est exécuté automatiquement.",{parse_mode:"HTML"});
   }catch(e){await c.query("ROLLBACK");console.error("[contract] accept",e);await ctx.reply("Impossible de valider l'accord.");}finally{c.release();}return;
