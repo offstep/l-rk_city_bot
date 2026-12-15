@@ -3,62 +3,108 @@ import { pool } from "./db.js";
 
 type Npc = {
  id:string; display_name:string; role:string; district_slug:string; temperament:string;
- biography:string; public_goal:string; secret:string; active_hours:string; activity_days:string; influence:number;
+ biography:string; public_goal:string; secret:string; active_hours:string; activity_days:string;
+ influence:number; category:string; rare:boolean; spawn_rule:string;
 };
+type PlayerContext = { id:string; level:number; cash:string; bank_balance:string; district_slug:string|null; crime_level:number };
+
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const districtName=(slug:string)=>slug.split("-").map(x=>x[0]?.toUpperCase()+x.slice(1)).join(" ");
 const aliases:Record<string,string>={nyx:"nyx",rook:"rook",miravoid:"miravoid",mira:"miravoid","zero-day":"zeroday",zeroday:"zeroday",casscrown:"casscrown",moth:"moth",vincenzo:"vincenzo"};
 const scenes:Record<string,string[]> = {
- nyx:["Nyx t'envoie une ligne de données incomplète. « Le reste se mérite. Ne pose pas de questions au mauvais contact. »","Un terminal inconnu affiche une coordonnée et s'éteint. Signature : N."],
- rook:["Rook te barre brièvement la route. « J'ai un contrat. Tu as l'air de connaître des gens. On peut peut-être s'entendre. »","Rook te jauge : « Une cible a disparu du port. Si tu entends quelque chose, je paie pour du concret. »"],
- miravoid:["MiraVoid t'adresse un sourire. « J'ai quelque chose que le marché officiel ne verra jamais. Tu sais où me trouver. »","Une invitation chiffrée arrive : une vente privée se prépare à Neon Heights."],
- zeroday:["ZeroDay t'envoie une alerte : « Une entreprise collecte des données qu'elle ne devrait pas avoir. Je cherche des preuves. »","Un message nerveux apparaît : « Si les systèmes tombent cette nuit, ne crois pas la première explication. »"],
- casscrown:["CassCrown te fait transmettre une proposition confidentielle. « Les opportunités sérieuses ne restent pas longtemps sur la table. »","Un rendez-vous est proposé dans le Financial District. Aucun ordre du jour n'est communiqué."],
- moth:["Moth dépose un petit paquet à proximité. À l'intérieur : un message sans signature et une heure de rendez-vous.","Tu aperçois Moth au coin de la rue. Elle te reconnaît, incline la tête et disparaît dans la foule."],
- vincenzo:["Un inconnu te remet une carte sans nom. Au dos : « Les équilibres changent. Choisis soigneusement tes prochains alliés. »","Un message passe par trois intermédiaires : Vincenzo sait que tu es actif. Il n'a pas encore décidé pourquoi cela l'intéresse."]
+ nyx:["Une analyste te fait parvenir une donnée incomplète. « Le reste se mérite. Ne pose pas de questions au mauvais contact. »","Un terminal inconnu affiche une coordonnée puis s'éteint. Une note est signée N."],
+ rook:["Un chasseur de primes te demande si tu as entendu parler d'une cible recherchée au port.","Un contrat circule dans les bars de l'Old Harbor. Le nom du commanditaire a été masqué."],
+ miravoid:["Une invitation chiffrée annonce une vente privée à Neon Heights.","Un intermédiaire te propose une marchandise que le marché officiel ne référence pas."],
+ zeroday:["Une alerte signale une collecte de données suspecte dans une entreprise locale.","Un message prévient qu'une panne pourrait toucher un réseau du quartier industriel."],
+ casscrown:["Une proposition confidentielle t'attend dans le Financial District.","Un rendez-vous discret est proposé au nom d'un investisseur que personne ne veut nommer."],
+ moth:["Un colis est déposé à proximité. À l'intérieur : un message sans signature et une heure de rendez-vous.","Une silhouette te reconnaît dans la rue, incline la tête et disparaît dans la foule."],
+ vincenzo:["Un inconnu te remet une carte sans nom. Au dos : « Les équilibres changent. »","Un message transmis par trois intermédiaires indique qu'un grand opérateur suit tes activités."]
 };
+const genericScenes:Record<string,string[]> = {
+ resident:["Un habitant du quartier t'interpelle : il a entendu parler de tes dernières activités.","Une connaissance croisée dans la rue te propose un petit service contre rémunération."],
+ authority:["Un agent en service te pose quelques questions sur les récents incidents du quartier.","Une patrouille a remarqué un mouvement inhabituel et cherche des témoins."],
+ media:["Une journaliste cherche à vérifier une information qui circule en ville.","Un reporter te propose de parler sous couvert d'anonymat."],
+ business:["Un commerçant te propose un arrangement ou une opportunité locale.","Un professionnel du quartier cherche un partenaire pour une opération limitée."],
+ cyber:["Un spécialiste des réseaux t'envoie une alerte technique et demande de l'aide.","Un contact numérique te signale une activité inhabituelle sur un système local."],
+ underworld:["Un intermédiaire te glisse une proposition discrète.","Une personne du milieu te fait comprendre qu'un service pourrait être échangé."],
+ corporate:["Un représentant d'entreprise t'invite à une discussion confidentielle.","Une proposition d'affaires arrive par un canal officiel, sans explication détaillée."]
+};
+
+async function getPlayer(ctx:Context):Promise<PlayerContext|null>{
+ if(!ctx.from)return null;
+ const r=await pool.query<PlayerContext>(
+  "SELECT p.id,p.level,p.cash::text,p.bank_balance::text,d.slug AS district_slug,COALESCE(d.crime_level,0)::int AS crime_level FROM players p LEFT JOIN districts d ON d.id=p.district_id WHERE p.telegram_id=$1",
+  [ctx.from.id]
+ );
+ return r.rows[0]??null;
+}
+
 export async function npcCommand(ctx:Context){
  const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1).join(" ").toLowerCase();
- const r=await pool.query<Npc>("SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence FROM npc_characters WHERE status='active' ORDER BY influence DESC");
- if(!raw || raw==="liste"){
-  const lines=r.rows.map(n=>`🤖 <b>${esc(n.display_name)}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
-  await ctx.reply("<b>🤖 LES PRÉSENCES ARTIFICIELLES</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nCes personnages jouent, gagnent, perdent et font bouger la ville.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — présences annoncées",{parse_mode:"HTML"});return;
+ const player=await getPlayer(ctx);
+ if(!player){await ctx.reply("Commence par /start pour créer ton personnage.");return;}
+ const visible=await pool.query<Npc>(
+  "SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule FROM npc_characters n WHERE n.status='active' AND (n.is_core=TRUE OR EXISTS(SELECT 1 FROM npc_discoveries x WHERE x.npc_id=n.id AND x.player_id=$1)) ORDER BY n.is_core DESC,n.influence DESC",
+  [player.id]
+ );
+ if(!raw || raw==="liste" || raw==="annuaire"){
+  const lines=visible.rows.map(n=>`🤖 <b>${esc(n.display_name)}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
+  await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires des personnes connues",{parse_mode:"HTML"});return;
  }
  if(raw==="agenda"){
-  const lines=r.rows.map(n=>`<b>${esc(n.display_name)}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
-  await ctx.reply("<b>🗓️ AGENDA DES PRÉSENCES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Les horaires annoncent des fenêtres possibles, pas une garantie de rencontre.</i>",{parse_mode:"HTML"});return;
+  const lines=visible.rows.map(n=>`<b>${esc(n.display_name)}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
+  await ctx.reply("<b>🗓️ PRÉSENCES CONNUES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Les horaires sont des fenêtres de présence possibles. Les apparitions rares dépendent aussi des conditions du monde.</i>",{parse_mode:"HTML"});return;
  }
  const key=aliases[raw]??raw.replace(/\s+/g,"");
- const n=r.rows.find(x=>x.id===key||x.display_name.toLowerCase()===raw);
- if(!n){await ctx.reply("Dossier introuvable. Utilise /npc pour voir les présences connues.");return;}
- const recent=await pool.query<{interaction_type:string;outcome:string;created_at:Date}>("SELECT interaction_type,outcome,created_at FROM npc_interactions WHERE npc_id=$1 ORDER BY created_at DESC LIMIT 3",[n.id]);
+ const n=visible.rows.find(x=>x.id===key||x.display_name.toLowerCase()===raw);
+ if(!n){await ctx.reply("Dossier introuvable ou pas encore découvert. Continue d'explorer les quartiers et de participer à la vie de la ville.");return;}
+ const recent=await pool.query<{outcome:string;created_at:Date}>("SELECT outcome,created_at FROM npc_interactions WHERE npc_id=$1 AND player_id=$2 ORDER BY created_at DESC LIMIT 4",[n.id,player.id]);
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
  await ctx.reply(`<b>🗂️ DOSSIER — ${esc(n.display_name.toUpperCase())}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<i>Certains éléments de ce dossier peuvent être incomplets ou volontairement trompeurs.</i>`,{parse_mode:"HTML"});
 }
 
 export async function maybeNpcIntervention(ctx:Context,trigger:string){
- if(!ctx.from || Math.random()>0.22)return;
+ if(!ctx.from || Math.random()>0.28)return;
  try{
-  const p=await pool.query<{id:string}>("SELECT id FROM players WHERE telegram_id=$1",[ctx.from.id]);
-  if(!p.rows[0])return;
-  const q=await pool.query<Npc>("SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence FROM npc_characters WHERE status='active' ORDER BY random() LIMIT 1");
+  const player=await getPlayer(ctx);
+  if(!player)return;
+  const hour=new Date().getUTCHours();
+  const q=await pool.query<Npc>(
+   `SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule
+    FROM npc_characters n
+    WHERE n.status='active'
+      AND NOT EXISTS(SELECT 1 FROM npc_interactions i WHERE i.player_id=$1 AND i.npc_id=n.id AND i.created_at>NOW()-INTERVAL '6 hours')
+      AND (
+       n.is_core=TRUE
+       OR (n.spawn_rule='time_window' AND ((n.schedule_start_hour<=n.schedule_end_hour AND $2 BETWEEN n.schedule_start_hour AND n.schedule_end_hour) OR (n.schedule_start_hour>n.schedule_end_hour AND ($2>=n.schedule_start_hour OR $2<n.schedule_end_hour))))
+       OR (n.spawn_rule='district' AND n.spawn_district=$3)
+       OR (n.spawn_rule='crime' AND $4>=n.min_crime)
+       OR (n.spawn_rule='wealth' AND ($5::bigint+$6::bigint)>=n.min_wealth)
+       OR (n.spawn_rule='level' AND $7>=n.min_level)
+       OR (n.spawn_rule='event' AND EXISTS(SELECT 1 FROM world_events e WHERE e.status='active' AND (e.district_id IS NULL OR e.district_id=(SELECT district_id FROM players WHERE id=$1)) AND (e.expires_at IS NULL OR e.expires_at>NOW())))
+       OR (n.spawn_rule='random' AND random()<0.14)
+       OR (n.spawn_rule='action' AND $8 IN ('work','daily','travel','invest','buy','sell'))
+      )
+    ORDER BY (n.spawn_weight*random()) DESC LIMIT 1`,
+   [player.id,hour,player.district_slug,player.crime_level,player.cash,player.bank_balance,player.level,trigger]
+  );
   const n=q.rows[0];if(!n)return;
-  const recent=await pool.query("SELECT 1 FROM npc_interactions WHERE player_id=$1 AND npc_id=$2 AND created_at>NOW()-INTERVAL '6 hours' LIMIT 1",[p.rows[0].id,n.id]);
-  if(recent.rowCount)return;
-  const poolScenes=scenes[n.id]??["Une présence inconnue semble suivre tes activités. Un contact te fait parvenir un signe discret."];
-  const scene=poolScenes[Math.floor(Math.random()*poolScenes.length)];
-  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) VALUES($1,$2,$3,$4,$5)",[n.id,p.rows[0].id,trigger,scene,n.district_slug]);
-  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_intervention',$2)",[p.rows[0].id,JSON.stringify({npc_id:n.id,trigger})]);
+  const options=scenes[n.id]??genericScenes[n.category]??genericScenes.resident;
+  const scene=options[Math.floor(Math.random()*options.length)];
   const result=Math.random()<0.52?1:-1;
   const wealthDelta=result*(50+Math.floor(Math.random()*451));
   const influenceDelta=result*(1+Math.floor(Math.random()*3));
-  await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth+$2),influence=LEAST(100,GREATEST(0,influence+$3)),reputation=LEAST(100,GREATEST(0,reputation+$3)),last_action_at=NOW() WHERE id=$1",[n.id,wealthDelta,influenceDelta]);
-  const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central"};
+  const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central","oldtown":"oldtown"};
   const district=await pool.query<{id:string}>("SELECT id FROM districts WHERE slug=$1",[districtMap[n.district_slug]??"central"]);
+  await pool.query("INSERT INTO npc_discoveries(player_id,npc_id,discovery_reason) VALUES($1,$2,$3) ON CONFLICT(player_id,npc_id) DO NOTHING",[player.id,n.id,"condition:"+n.spawn_rule]);
+  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) VALUES($1,$2,$3,$4,$5)",[n.id,player.id,trigger,scene,n.district_slug]);
+  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_intervention',$2)",[player.id,JSON.stringify({npc_id:n.id,trigger,spawn_rule:n.spawn_rule})]);
+  await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth+$2),influence=LEAST(100,GREATEST(0,influence+$3)),reputation=LEAST(100,GREATEST(0,reputation+$3)),last_action_at=NOW() WHERE id=$1",[n.id,wealthDelta,influenceDelta]);
   if(district.rows[0]){
-   await pool.query("UPDATE districts SET economic_activity=LEAST(100,GREATEST(0,economic_activity+$2)),crime_level=LEAST(100,GREATEST(0,crime_level+$3)) WHERE id=$1",[district.rows[0].id,result,n.id==="rook"||n.id==="miravoid"?result:0]);
-   await pool.query("INSERT INTO world_events(event_type,title,description,district_id,severity,source_type,metadata) VALUES($1,$2,$3,$4,$5,$6,$7)",["npc_activity",n.display_name+" : mouvement détecté",scene,district.rows[0].id,Math.abs(influenceDelta)>=2?2:1,"npc",JSON.stringify({npc_id:n.id,trigger})]);
+   await pool.query("UPDATE districts SET economic_activity=LEAST(100,GREATEST(0,economic_activity+$2)),crime_level=LEAST(100,GREATEST(0,crime_level+$3)) WHERE id=$1",[district.rows[0].id,result,n.category==="underworld"||n.category==="authority"?result:0]);
+   await pool.query("INSERT INTO world_events(event_type,title,description,district_id,severity,source_type,metadata,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,NOW()+INTERVAL '24 hours')",["npc_activity",n.display_name+" : mouvement détecté",scene,district.rows[0].id,Math.abs(influenceDelta)>=2?2:1,"npc",JSON.stringify({npc_id:n.id,trigger,spawn_rule:n.spawn_rule})]);
   }
-  await ctx.reply(`🤖 <b>INTERVENTION — ${esc(n.display_name.toUpperCase())}</b>\n\n${esc(scene)}\n\n<code>/npc ${n.id}</code> · Ouvrir son dossier`,{parse_mode:"HTML"});
+  const rarity=n.rare?"<b>✦ RENCONTRE RARE</b>\n":"";
+  await ctx.reply(`🤖 ${rarity}<b>RENCONTRE — ${esc(n.display_name.toUpperCase())}</b>\n\n${esc(scene)}\n\n<code>/npc ${n.id}</code> · Dossier ajouté à ton répertoire`,{parse_mode:"HTML"});
  }catch(error){console.error("[npc] intervention failed",error instanceof Error?error.message:"unknown error");}
 }
