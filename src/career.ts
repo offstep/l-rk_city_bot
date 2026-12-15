@@ -50,11 +50,18 @@ export async function careerCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const action=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/)[1]?.toLowerCase();
  if(action==="quit"){
-  const r=await pool.query<{business_id:string;business_name:string;salary:string}>("UPDATE business_employees e SET status='resigned' FROM city_businesses b WHERE e.business_id=b.id AND e.player_id=$1 AND e.status='active' RETURNING e.business_id,b.name business_name,e.salary::text",[p.id]);
-  if(!r.rows[0]){await ctx.reply("Tu n'occupes actuellement aucun poste.");return;}
-  await pool.query("UPDATE city_businesses SET employee_count=GREATEST(0,employee_count-1),monthly_expenses=GREATEST(0,monthly_expenses-$1) WHERE id=$2",[r.rows[0].salary,r.rows[0].business_id]);
-  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'career_resigned',$2)",[p.id,JSON.stringify({business_id:r.rows[0].business_id})]);
-  await ctx.reply("Tu as quitté ton poste chez "+esc(r.rows[0].business_name)+". Tu peux désormais chercher une nouvelle opportunité.");
+  const client=await pool.connect();
+  try{
+   await client.query("BEGIN");
+   const q=await client.query<{business_id:string;business_name:string;salary:string}>("SELECT e.business_id,b.name business_name,e.salary::text FROM business_employees e JOIN city_businesses b ON b.id=e.business_id WHERE e.player_id=$1 AND e.status='active' ORDER BY e.hired_at DESC LIMIT 1 FOR UPDATE OF e,b",[p.id]);
+   if(!q.rows[0]){await client.query("ROLLBACK");await ctx.reply("Tu n'occupes actuellement aucun poste.");return;}
+   const job=q.rows[0];
+   await client.query("UPDATE business_employees SET status='resigned' WHERE player_id=$1 AND business_id=$2 AND status='active'",[p.id,job.business_id]);
+   await client.query("UPDATE city_businesses SET employee_count=GREATEST(0,employee_count-1),monthly_expenses=GREATEST(0,monthly_expenses-$1) WHERE id=$2",[job.salary,job.business_id]);
+   await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'career_resigned',$2)",[p.id,JSON.stringify({business_id:job.business_id})]);
+   await client.query("COMMIT");
+   await ctx.reply("Tu as quitté ton poste chez "+esc(job.business_name)+". Tu peux désormais chercher une nouvelle opportunité.");
+  }catch(e){await client.query("ROLLBACK");console.error("[career] resignation",e);await ctx.reply("Impossible de finaliser ta démission.");}finally{client.release();}
   return;
  }
  const [employee,offers,work]=await Promise.all([
