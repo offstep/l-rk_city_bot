@@ -3,10 +3,11 @@ import { npcCommand, maybeNpcIntervention } from "./npc.js";
 import { config } from "./config.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
+import { titlesCommand } from "./titles.js";
 import {
- bankCommand,businessesCommand,cityCommand,dailyCommand,helpCommand,intelCommand,
+ businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
  investCommand,leaderboardCommand,marketCommand,menuCommand,missionsCommand,newsCommand,
- portfolioCommand,profileCommand,startCommand,tradeCommand,travelCommand,workCommand
+ profileCommand,startCommand,travelCommand,workCommand
 } from "./commands.js";
 
 export const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN,{handlerTimeout:8_000});
@@ -38,13 +39,13 @@ bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|un
 bot.command("history",historyCommand);
 
 bot.action("menu:profile",async ctx=>{await ctx.answerCbQuery();await profileCommand(ctx);});
-bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
+bot.action("menu:titles",async ctx=>{await ctx.answerCbQuery();await titlesCommand(ctx);});\nbot.action("menu:population",async ctx=>{await ctx.answerCbQuery();await populationCommand(ctx);});
 bot.action("menu:city",async ctx=>{await ctx.answerCbQuery();await cityCommand(ctx);});
 bot.action("menu:news",async ctx=>{await ctx.answerCbQuery();await newsCommand(ctx);});
 bot.action("menu:work",async ctx=>{await ctx.answerCbQuery();await workCommand(ctx);});
 bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand(ctx);});
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
-bot.action("menu:market",async ctx=>{await ctx.answerCbQuery();await marketCommand(ctx);});
+
 bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await missionsCommand(ctx);});
 bot.action("menu:intel",async ctx=>{await ctx.answerCbQuery();await intelCommand(ctx);});
 bot.action("menu:contracts",async ctx=>{await ctx.answerCbQuery();await contractsCommand(ctx);});
