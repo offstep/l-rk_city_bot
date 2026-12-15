@@ -71,6 +71,7 @@ export async function startCommand(ctx:Context){
    {command:"intel",description:"Consulter les renseignements"},
    {command:"news",description:"Lire les actualités"},
    {command:"npc",description:"Rencontrer les personnages non-joueurs"},
+   {command:"relations",description:"Consulter les alliances et rivalités des PNJ"},
    {command:"help",description:"Afficher le guide du citoyen"}
   ]);
  } catch (error) {
@@ -183,8 +184,8 @@ export async function helpCommand(ctx:Context){
  "<b>👤 PERSONNAGE</b>\\n/start · /menu · /profile · /top",
  "<b>💰 ARGENT & ACTIVITÉ</b>\\n/bank · /daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
  "<b>🗺️ VILLE</b>\\n/city · /travel quartier · /news · /missions · /intel · /contracts",
- "<b>🤖 PERSONNAGES</b>\\n/npc · /npc nom · /npc agenda",
+ "<b>🤖 PERSONNAGES & RELATIONS</b>\\n/npc · /npc Raymond · /npc Dembe · /npc agenda · /relations",
  "<b>📊 ÉCONOMIE</b>\\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
- "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE\\nLes contrats se renouvellent chaque jour et progressent selon tes actions."
+ "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE"
  ]);
 }
