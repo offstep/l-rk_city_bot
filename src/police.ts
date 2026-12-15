@@ -83,7 +83,7 @@ export async function policeGate(ctx:any,next:()=>Promise<void>){
  const allowed=["start","help","menu","profile","police","jail","lawyer","scene","dialogue"];
  if(command&&allowed.includes(command))return next();
  // Keep read-only menu navigation available, but stop actions while detained.
- if(ctx.callbackQuery)return next();
+ if(ctx.callbackQuery){\n  const data="data" in ctx.callbackQuery?ctx.callbackQuery.data:"";\n  if(data==="menu:help"||data==="menu:profile"){return next();}\n }
  const q=await pool.query<{jailed_until:Date|null}>("SELECT jailed_until FROM players WHERE telegram_id=$1",[user.id]);
  const until=q.rows[0]?.jailed_until;
  if(until&&new Date(until).getTime()>Date.now()){
