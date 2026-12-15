@@ -21,7 +21,7 @@ export async function organizationCommand(ctx:Context){
   const created=await c.query<{id:string}>("INSERT INTO player_organizations(name,organization_type,description,founder_player_id,district_id) VALUES($1,$2,$3,$4,$5) RETURNING id",[name,type,description,p.id,p.district_id]);
   const id=created.rows[0]?.id;if(!id)throw new Error("missing organization id");
   await c.query("INSERT INTO organization_members(organization_id,player_id,role) VALUES($1,$2,'founder')",[id,p.id]);
-  await c.query("UPDATE players SET cash=cash-500000 WHERE id=$1",[p.id]);
+  await c.query("UPDATE players SET cash=cash-500000,social_path=CASE WHEN $2 = ANY($3::text[]) THEN $4 WHEN $2=$5 THEN $6 ELSE social_path END WHERE id=$1",[p.id,type,["gang","cartel","mafia"],"underworld","corporation","high_society"]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'organization_created',$2)",[p.id,JSON.stringify({organization_id:id,type,name})]);
   await c.query("COMMIT");await ctx.reply("🏛️ <b>ORGANISATION FONDÉE</b>\n"+esc(name)+" (#"+id+")\nType : "+esc(type??"")+"\nFondateur : "+esc(p.display_name)+"\nTrésorerie : 0 ₡",{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[org] create failed",e);await ctx.reply("Création impossible : nom déjà utilisé ou erreur de base de données.");}finally{c.release();}
