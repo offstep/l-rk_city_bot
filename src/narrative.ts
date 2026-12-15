@@ -43,7 +43,7 @@ export async function sceneCommand(ctx:Context){
  const p=r.rows[0];if(!p){await ctx.reply("Commence par /start pour entrer dans LÜRK CITY.");return;}
  const role=p.social_path==="underworld"?pick(lines.underworld):p.social_path==="high_society"?pick(lines.corporate):pick(lines.crowd);
  const rumor=pick(lines.rumors);
- const text=`<b>🌆 CHRONIQUE DE LA VILLE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n<i>${pick(lines.time)}, ${pick(lines.weather)}.</i>\n\n${pick(lines.district)} : ${pick(lines.crowd)}.\n\n<b>À proximité</b>\n${role}\n\n<b>Rumeur du jour</b>\nOn raconte que ${rumor}.\n\n<code>SCÈNE GÉNÉRÉE SANS IA · ${safe(p.display_name)}</code>`;
+ const text=`<b>🌆 CHRONIQUE DE LA VILLE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n<i>${pick(lines.time)}, ${pick(lines.weather)}.</i>\n\n${pick(lines.district)} : ${pick(lines.crowd)}.\n\n<b>À proximité</b>\n${role}\n\n<b>Conversation surprise</b>\n« ${pick(lines.replies)} »\n\n<b>Rumeur du jour</b>\nOn raconte que ${rumor}.\n\n<code>SCÈNE GÉNÉRÉE SANS IA · ${safe(p.display_name)}</code>`;
  await ctx.reply(text,{parse_mode:"HTML"});
 }
 export async function lawyerCommand(ctx:Context){
