@@ -167,8 +167,22 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
 export async function playerStatsCommand(ctx:Context){
  if(!ctx.from)return;
  const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number}>(
- "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity FROM players WHERE telegram_id=$1",[ctx.from.id]);
+  "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity FROM players WHERE telegram_id=$1",[ctx.from.id]);
  const p=r.rows[0];if(!p){await ctx.reply("Commence par /start.");return;}
- const stats=[["💪 Force",p.strength],["🧠 Intelligence",p.intelligence],["🗣️ Charisme",p.charisma],["🎯 Discipline",p.discipline],["🌃 Instinct de la rue",p.street_smarts],["🫀 Endurance",p.endurance],["👁️ Perception",p.perception],["🤝 Négociation",p.negotiation],["👑 Leadership",p.leadership],["⚡ Dextérité",p.dexterity]];
- await ctx.reply(`<b>📊 ATTRIBUTS — ${esc(p.display_name.toUpperCase())}</b>\\n<code>━━━━━━━━━━━━━━━━━━━━</code>\\nNiveau : ${p.level} · Réputation : ${p.reputation}/100\\n\\n${stats.map(([name,value])=>`${name} : <b>${value}/100</b>`).join("\\n")}\\n\\n<i>Les attributs influencent les interactions, recrutements et négociations avec les PNJ.</i>`,{parse_mode:"HTML"});
+ const stats:[string,number][]=[["💪 Force",p.strength],["🧠 Intelligence",p.intelligence],["🗣️ Charisme",p.charisma],["🎯 Discipline",p.discipline],["🌃 Instinct de la rue",p.street_smarts],["🫀 Endurance",p.endurance],["👁️ Perception",p.perception],["🤝 Négociation",p.negotiation],["👑 Leadership",p.leadership],["⚡ Dextérité",p.dexterity]];
+ const bar=(value:number)=>{const safe=Math.max(0,Math.min(100,Number(value)||0));const filled=Math.floor(safe/10);return "▰".repeat(filled)+"▱".repeat(10-filled);};
+ const lines=stats.map(([name,value])=>`<b>${name}</b>  <code>${bar(value)}</code>  <b>${value}</b>`).join("\n");
+ const rep=Math.max(0,Math.min(100,Number(p.reputation)||0));
+ const message=[
+  "<b>IDENTITÉ DU JOUEUR</b>",
+  `<b>${esc(p.display_name.toUpperCase())}</b>`,
+  `NIVEAU ${p.level}  ·  RÉPUTATION ${rep}/100`,
+  `<code>${bar(rep)}</code>`,
+  "<code>━━━━━━━━━━━━━━━━━━━━</code>",
+  "<b>APTITUDES</b>",
+  lines,
+  "<code>━━━━━━━━━━━━━━━━━━━━</code>",
+  "<i>Tes aptitudes évoluent avec tes choix et tes actions dans la ville.</i>"
+ ].join("\n");
+ await ctx.reply(message,{parse_mode:"HTML"});
 }
