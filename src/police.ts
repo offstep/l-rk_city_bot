@@ -35,7 +35,8 @@ export async function policeEncounter(ctx:Context,playerId:string){
   "UPDATE players SET jailed_until=NOW()+($1::text||' minutes')::interval,jail_reason=$2,jail_count=jail_count+1,last_police_check_at=NOW() WHERE id=$3 AND (jailed_until IS NULL OR jailed_until<=NOW()) RETURNING jailed_until",
   [minutes,reason,playerId]);
  if(!r.rowCount)return false;
- await pool.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'arrest',$2,$3)",[playerId,p.wanted_level,reason]);
+ const policeCase=await pool.query<{id:string}>("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'arrest',$2,$3) RETURNING id",[playerId,p.wanted_level,reason]);
+ await pool.query("INSERT INTO court_cases(player_id,police_case_id,charge,hearing_at) VALUES($1,$2,$3,NOW()+INTERVAL '10 minutes')",[playerId,policeCase.rows[0]!.id,"Infraction liée aux activités criminelles fictives (niveau de recherche "+p.wanted_level+")."]);
  await ctx.reply("🚨 <b>INTERPELLATION — LÜRK CITY POLICE</b>\n<code>"+bar+"</code>\n\n"+arrestLines[Math.floor(Math.random()*arrestLines.length)]+"\n\n🔒 Détention : <b>"+minutes+" minutes</b>\n💰 Caution : <b>"+money(bail)+"</b>\n⭐ Recherche : "+p.wanted_level+"/5\n\n/jail status — consulter ta détention\n/jail bail — payer la caution si tu as les fonds",{parse_mode:"HTML"});
  return true;
 }
@@ -88,7 +89,7 @@ export async function policeGate(ctx:any,next:()=>Promise<void>){
  const user=ctx.from;if(!user)return next();
  const messageText=ctx.message&&"text" in ctx.message?ctx.message.text as string:"";
  const command=messageText.startsWith("/")?(messageText.slice(1).split(/[ @]/)[0]??"").toLowerCase():"";
- const allowed=["start","help","menu","profile","police","jail","lawyer","scene","dialogue"];
+ const allowed=["start","help","menu","profile","police","jail","court","lawyer","scene","dialogue"];
  if(command&&allowed.includes(command))return next();
  // Keep read-only menu navigation available, but stop actions while detained.
  if(ctx.callbackQuery){
