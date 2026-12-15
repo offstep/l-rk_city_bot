@@ -122,7 +122,7 @@ export async function workCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
  const r=await tx(async c=>{const q=await c.query<{last_work_at:Date|null;energy:number}>("SELECT last_work_at,energy FROM players WHERE id=$1 FOR UPDATE",[p.id]);const row=q.rows[0];if(!row)return {kind:"missing" as const};
   const elapsed=row.last_work_at?Date.now()-new Date(row.last_work_at).getTime():14400000;if(elapsed<14400000)return {kind:"wait" as const,wait:14400000-elapsed};if(row.energy<20)return {kind:"energy" as const};
-  const reward=120+Math.floor(Math.random()*141);await c.query("UPDATE players SET cash=cash+$1,experience=experience+15,energy=energy-20,last_work_at=NOW() WHERE id=$2",[reward,p.id]);await action(c,p.id,"work",{reward});return {kind:"ok" as const,reward,energy:row.energy-20};});
+  const reward=120+Math.floor(Math.random()*141);await c.query("UPDATE players SET cash=cash+$1,experience=experience+15,energy=energy-20,last_work_at=NOW() WHERE id=$2",[reward,p.id]);await action(c,p.id,"work",{reward});await c.query("UPDATE business_employees SET completed_shifts=completed_shifts+1 WHERE player_id=$1 AND status='active'",[p.id]);return {kind:"ok" as const,reward,energy:row.energy-20};});
  if(r.kind==="wait"){await ctx.reply(`🕒 Prochain service dans ${Math.floor(r.wait/3600000)} h ${Math.ceil(r.wait%3600000/60000)} min.`);return;}
  if(r.kind==="energy"){await ctx.reply("⚡ Tu es épuisé. Récupère ta prime quotidienne pour restaurer ton énergie.");return;}
  if(r.kind!=="ok")return;
