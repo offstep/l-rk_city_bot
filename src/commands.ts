@@ -56,18 +56,15 @@ export async function startCommand(ctx:Context){
   await ctx.telegram.setMyCommands([
    {command:"menu",description:"Ouvrir le centre de contrôle"},
    {command:"profile",description:"Consulter ton dossier citoyen"},
-   {command:"bank",description:"Gérer tes liquidités et ton épargne"},
    {command:"daily",description:"Récupérer ta prime quotidienne"},
    {command:"work",description:"Travailler et gagner de l'argent"},
    {command:"city",description:"Explorer les quartiers"},
    {command:"travel",description:"Te déplacer dans la ville"},
    {command:"top",description:"Voir le classement des citoyens"},
-   {command:"businesses",description:"Découvrir les entreprises"},
-   {command:"invest",description:"Investir dans une entreprise"},
-   {command:"market",description:"Consulter le marché crypto"},
-   {command:"buy",description:"Acheter un actif numérique"},
-   {command:"sell",description:"Vendre un actif numérique"},
-   {command:"portfolio",description:"Consulter tes investissements"},
+   {command:"businesses",description:"Découvrir les entreprises créées par les joueurs"},
+   {command:"business",description:"Créer ton entreprise"},
+   {command:"population",description:"Voir les habitants et les joueurs"},
+   {command:"titles",description:"Voir les 29 titres LURK"},
    {command:"missions",description:"Voir les missions et opportunités"},
    {command:"intel",description:"Consulter les renseignements"},
    {command:"news",description:"Lire les actualités"},
@@ -85,12 +82,12 @@ export async function profileCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
  const achievements=await refreshTitles(p.id);
  const titleNames=achievements.all.filter(([code])=>achievements.unlocked.includes(code)).map(([,emoji,name])=>emoji+" "+name);
- const totals=await pool.query<{wealth:string;crime_count:string;gang:string|null;company:string|null;followers:number}>(`SELECT (p.cash+p.bank_balance)::text wealth,p.crimes_committed::text crime_count,
+ const totals=await pool.query<{wealth:string;crime_count:string;gang:string|null;company:string|null;followers:number;wanted:number;karma:number}>(`SELECT (p.cash+p.bank_balance)::text wealth,p.crimes_committed::text crime_count,
  (SELECT gang_name FROM player_gang_memberships WHERE player_id=p.id) gang,
  (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,p.follower_count followers
  FROM players p WHERE p.id=$1`,[p.id]);
  const s=totals.rows[0];
- await ctx.reply(`${head("🌑","Dossier personnel")}<b>💫 ${safe(p.display_name)}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${titleNames.length?"🏅 "+titleNames.join(" · "):"Aucun titre débloqué"}\n\n🌑 ${safe(p.district_name??"Central")} · ⚖️ Neutre\n⭐ Niveau ${p.level} · Rang réputation #—\n\n💰 Fortune : <b>${money(s?.wealth??p.cash)}</b>\n🚨 Wanted : ${"🔴".repeat(Math.min(5,Number(0)))}⚫⚫⚫⚫⚫\n📋 Casier : ${s?.crime_count??"0"} crime(s)\n☯️ Karma : 😐 +0\n\n🔫 Gang : ${s?.gang?"Affilié":"Aucun"}\n🏢 Entreprise : ${s?.company?"PDG":"Aucune"}\n🎖️ Badges : 0 · 🏅 Titres : ${achievements.unlocked.length}\n🏆 Followers : ${s?.followers??0}\n\n📊 Réputation : ${p.reputation} pts\n\n<code>/titles pour voir les 29 titres</code>`,{parse_mode:"HTML"});
+ await ctx.reply(`${head("🌑","Dossier personnel")}<b>💫 ${safe(p.display_name)}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${titleNames.length?"🏅 "+titleNames.join(" · "):"Aucun titre débloqué"}\n\n🌑 ${safe(p.district_name??"Central")} · ⚖️ Neutre\n⭐ Niveau ${p.level} · Rang réputation #—\n\n💰 Fortune : <b>${money(s?.wealth??p.cash)}</b>\n🚨 Wanted : ${"🔴".repeat(Math.min(5,Number(s?.wanted??0)))}${"⚫".repeat(5-Math.min(5,Number(s?.wanted??0)))}\n📋 Casier : ${s?.crime_count??"0"} crime(s)\n☯️ Karma : ${Number(s?.karma??0)>=0?"😐 +":"😈 "}${s?.karma??0}\n\n🔫 Gang : ${s?.gang?"Affilié":"Aucun"}\n🏢 Entreprise : ${s?.company?"PDG":"Aucune"}\n🎖️ Badges : 0 · 🏅 Titres : ${achievements.unlocked.length}\n🏆 Followers : ${s?.followers??0}\n\n📊 Réputation : ${p.reputation} pts\n\n<code>/titles pour voir les 29 titres</code>`,{parse_mode:"HTML"});
 }
 export async function bankCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;const [op,raw]=args(ctx);
