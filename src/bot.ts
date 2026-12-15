@@ -59,7 +59,7 @@ bot.action("menu:titles",async ctx=>{await ctx.answerCbQuery();await titlesComma
 bot.action("menu:population",async ctx=>{await ctx.answerCbQuery();await populationCommand(ctx);});
 bot.action("menu:city",async ctx=>{await ctx.answerCbQuery();await cityCommand(ctx);});
 bot.action("menu:news",async ctx=>{await ctx.answerCbQuery();await newsCommand(ctx);});
-bot.action("menu:work",async ctx=>{await ctx.answerCbQuery();await workCommand(ctx);});
+bot.action("menu:work",async ctx=>{await ctx.answerCbQuery();const completed=await workCommand(ctx);if(completed)await maybeCareerOffer(ctx);await maybeNpcIntervention(ctx,"work");});
 bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand(ctx);});
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
 bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
