@@ -30,6 +30,7 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("🕶️ Réseaux criminels","menu:gangs"),Markup.button.callback("🎯 Missions","menu:missions")],
  [Markup.button.callback("🕵️ Renseignements","menu:intel"),Markup.button.callback("🤝 Contrats","menu:contracts")],
  [Markup.button.callback("🎭 Braquages & cyber","menu:crimes")],
+ [Markup.button.callback("🚔 Police","menu:police"),Markup.button.callback("🔒 Prison","menu:jail")],
  [Markup.button.callback("🏅 Titres","menu:titles")],
  [Markup.button.callback("📖 Toutes les commandes","menu:help")]
 ]);
@@ -100,6 +101,8 @@ export async function startCommand(ctx:Context){
    {command:"gangjoin",description:"Accepter une proposition de gang"},
    {command:"contracthit",description:"Contrats privés et négociations"},
    {command:"crime",description:"Braquages, cyber-défis et crimes fictifs"},
+   {command:"police",description:"Consulter ton dossier de police"},
+   {command:"jail",description:"Consulter ta détention ou payer la caution"},
    {command:"scene",description:"Générer une scène de vie en ville"},
    {command:"lawyer",description:"Parler à un avocat fictif"},
    {command:"dialogue",description:"Rencontrer un habitant ou interlocuteur"},
@@ -263,6 +266,7 @@ export async function helpCommand(ctx:Context){
   "<b>🏴 ORGANISATIONS & INSTITUTIONS</b>\n/orgs — lister les organisations de joueurs\n/org create gang | Nom | Description — fonder un gang\n/org create cartel | Nom | Description — fonder un cartel\n/org create mafia | Nom | Description — fonder une mafia\n/org create corporation | Nom | Description — fonder une corporation\n/org create association | Nom | Description — fonder une association\nCoût d'une organisation : 500 000 ₡ (niveau 15 et réputation 100)\n/found bank | Nom | Description — fonder une banque privée\n/found exchange | Nom | Description — fonder une place d'échange\n/found media | Nom | Description — fonder un média\n/found security | Nom | Description — fonder une société de sécurité\n/found hospital | Nom | Description — fonder un hôpital\n/found university | Nom | Description — fonder une université\nCoût d'une institution : 25 000 ₡\n/institutions — lister les institutions privées",
   "<b>🌒 RÉSEAUX & RECRUTEMENT</b>\n/gangs — découvrir les réseaux criminels et leurs dirigeants\n/street — tenter une mission de rue (délai de 30 min)\n/gangoffers — consulter les propositions de recrutement\n/gangjoin ID — accepter une proposition de gang\nLes recruteurs te repèrent selon ta progression : aucune affiliation de haut rang n'est offerte au départ.",
   "<b>🎭 BRAQUAGES, CYBER & CRIMES PLANIFIÉS</b>\\n/crime list — voir les scénarios fictifs disponibles\\n/crime start robbery — braquage narratif (niveau 3, Underworld)\\n/crime start cyber — mini-jeu cyber fictif (niveau 5, Underworld)\\n/crime start heist | Lieu fictif — crime planifié en équipe (niveau 8 + organisation)\\n/crime status — consulter ton opération\\n/crime choose ID A|B — choisir la suite du scénario\\n/crime abandon — abandonner une opération\\nLes défis cyber sont abstraits : aucune vraie cible, intrusion ou technique informatique.\\n\\n<b>🕵️ PNJ, RELATIONS & CONTRATS PRIVÉS</b>\n/npc — consulter les personnages connus\n/npc Raymond — rechercher Raymond Reddington\n/npc Dembe — rechercher Dembe Zuma\n/relations — consulter les relations entre PNJ\n/contracthit list — afficher les demandes de contrat ouvertes\n/contracthit create TYPE | Cible fictive | Brief | Budget — déposer une demande (Corporate/Haute Société)\n/contracthit offer ID Prix Proposition — proposer un tarif (Underworld)\n/contracthit accept ID_OFFRE — accepter une offre reçue (client)",
+  "<b>🚔 POLICE, ENQUÊTES & PRISON</b>\n/police — consulter ton niveau de recherche et les rapports\n/jail status — consulter ta détention et le temps restant\n/jail bail — payer ta caution si tu as les fonds\n/jail rules — lire les règles de détention\nLa police peut ouvrir une enquête ou t’interpeller lorsque ton niveau de recherche augmente. En détention, les activités de progression sont suspendues.\n\n",
   "<b>🎭 VIE QUOTIDIENNE & DIALOGUES</b>\\n/scene — générer une scène vivante dans ton quartier\\n/lawyer — consulter un avocat fictif pour une scène de jeu\\n/dialogue — obtenir une réplique (police, presse, entreprise, rue)\\nLes dialogues sont générés localement à partir d’une grande bibliothèque de fragments combinables, sans connexion IA.\\n\\n",
   "<b>🧭 AIDE & ASTUCES</b>\n/help — afficher ce guide complet\nLes commandes avec ID utilisent l'identifiant affiché par la ville. Les actions réservées aux propriétaires, clients ou membres d'une organisation vérifient automatiquement tes droits.\nUtilise /menu pour accéder rapidement aux sections principales."
  ];
