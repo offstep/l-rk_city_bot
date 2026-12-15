@@ -11,17 +11,17 @@ export async function organizationCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim();
  const [sub,...rest]=raw.split(/\s+/);
- if(sub?.toLowerCase()!=="create"){await ctx.reply("Créer une organisation :\n/org create gang | Nom | Description\n/org create corporation | Nom | Description\n/org create association | Nom | Description\nCoût : 2 500 ₡.");return;}
+ if(sub?.toLowerCase()!=="create"){await ctx.reply("Créer une organisation :\n/org create gang | Nom | Description\n/org create cartel | Nom | Description\n/org create mafia | Nom | Description\n/org create corporation | Nom | Description\n/org create association | Nom | Description\nCoût : 500 000 ₡.");return;}
  const parts=rest.join(" ").split("|").map(x=>x.trim()),type=parts[0]?.toLowerCase(),name=parts[1],description=parts[2];
- if(!["gang","corporation","association"].includes(type??"")||!name||!description||name.length>80||description.length>400){await ctx.reply("Format : /org create gang | Nom | Description");return;}
+ if(!["gang","cartel","mafia","corporation","association"].includes(type??"")||!name||!description||name.length>80||description.length>400){await ctx.reply("Format : /org create gang | Nom | Description");return;}
  const c=await pool.connect();try{
   await c.query("BEGIN");
   const lock=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
-  if(!lock.rows[0]||BigInt(lock.rows[0].cash)<2500n){await c.query("ROLLBACK");await ctx.reply("Il faut 2 500 ₡ en espèces.");return;}
+  if(!lock.rows[0]||BigInt(lock.rows[0].cash)<500000n){await c.query("ROLLBACK");await ctx.reply("Il faut 500 000 ₡ en espèces.");return;}
   const created=await c.query<{id:string}>("INSERT INTO player_organizations(name,organization_type,description,founder_player_id,district_id) VALUES($1,$2,$3,$4,$5) RETURNING id",[name,type,description,p.id,p.district_id]);
   const id=created.rows[0]?.id;if(!id)throw new Error("missing organization id");
   await c.query("INSERT INTO organization_members(organization_id,player_id,role) VALUES($1,$2,'founder')",[id,p.id]);
-  await c.query("UPDATE players SET cash=cash-2500 WHERE id=$1",[p.id]);
+  await c.query("UPDATE players SET cash=cash-500000 WHERE id=$1",[p.id]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'organization_created',$2)",[p.id,JSON.stringify({organization_id:id,type,name})]);
   await c.query("COMMIT");await ctx.reply("🏛️ <b>ORGANISATION FONDÉE</b>\n"+esc(name)+" (#"+id+")\nType : "+esc(type??"")+"\nFondateur : "+esc(p.display_name)+"\nTrésorerie : 0 ₡",{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[org] create failed",e);await ctx.reply("Création impossible : nom déjà utilisé ou erreur de base de données.");}finally{c.release();}
@@ -40,7 +40,7 @@ export async function foundInstitutionCommand(ctx:Context){
   await c.query("BEGIN");const lock=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
   if(!lock.rows[0]||BigInt(lock.rows[0].cash)<25000n){await c.query("ROLLBACK");await ctx.reply("Il faut 25 000 ₡ en espèces.");return;}
   const r=await c.query<{id:string}>("INSERT INTO city_institutions(name,institution_type,description,owner_player_id,district_id,capital) VALUES($1,$2,$3,$4,$5,25000) RETURNING id",[name,type,description,p.id,p.district_id]);
-  await c.query("UPDATE players SET cash=cash-25000 WHERE id=$1",[p.id]);
+  await c.query("UPDATE players SET cash=cash-5000000 WHERE id=$1",[p.id]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'institution_created',$2)",[p.id,JSON.stringify({institution_id:r.rows[0]?.id,type,name})]);
   await c.query("COMMIT");await ctx.reply("🏦 <b>INSTITUTION FONDÉE</b>\n"+esc(name)+" (#"+r.rows[0]?.id+")\nCatégorie : "+esc(type??"")+"\nCapital initial : 25 000 ₡\nPropriétaire : "+esc(p.display_name),{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[institution] create failed",e);await ctx.reply("Création impossible : nom déjà utilisé ou erreur de base de données.");}finally{c.release();}
