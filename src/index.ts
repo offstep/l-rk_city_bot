@@ -14,8 +14,8 @@ async function main(): Promise<void> {
   console.info("[telegram] LÜRK CITY bot is running in local long-polling mode.");
 }
 
-// Vercel treats src/index.ts as the project's root Node entrypoint.
-// On Vercel, Telegram updates are handled exclusively by /api/telegram via webhook.
+// Vercel uses this file as the root Node entrypoint. Polling is local-only;
+// production Telegram updates are handled by /api/telegram.
 if (process.env.VERCEL !== "1") {
   process.once("SIGINT", () => void shutdown("SIGINT"));
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
@@ -34,8 +34,31 @@ type RootResponse = {
   end(body?: string): void;
 };
 
-export default function handler(_req: RootRequest, res: RootResponse): void {
-  res.statusCode = 200;
-  res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.end("LÜRK CITY Telegram webhook service is online.");
+export default async function handler(_req: RootRequest, res: RootResponse): Promise<void> {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (!secret) {
+    res.statusCode = 500;
+    res.end("Telegram webhook secret is not configured.");
+    return;
+  }
+
+  const webhookUrl = "https://lurk-city.vercel.app/api/telegram";
+  try {
+    const current = await bot.telegram.getWebhookInfo();
+    if (current.url !== webhookUrl) {
+      await bot.telegram.setWebhook(webhookUrl, {
+        secret_token: secret,
+        allowed_updates: ["message"]
+      });
+      console.info("[telegram] Production webhook registered.");
+    }
+
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.end("LÜRK CITY is online. Telegram webhook is configured.");
+  } catch (error) {
+    console.error("[telegram] Webhook setup failed:", error);
+    res.statusCode = 500;
+    res.end("Telegram webhook setup failed.");
+  }
 }
