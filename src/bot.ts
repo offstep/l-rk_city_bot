@@ -8,6 +8,7 @@ import { organizationCommand, organizationsCommand, foundInstitutionCommand, ins
 import { businessManageCommand } from "./business_simulation.js";
 import { criminalContractCommand } from "./criminal_contracts.js";
 import { crimeCommand } from "./crime_systems.js";
+import { dialogueCommand, lawyerCommand, sceneCommand, unknownCommandReply } from "./narrative.js";
 import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
@@ -41,6 +42,9 @@ bot.command("business",createBusinessCommand);
 bot.command("biz",businessManageCommand);
 bot.command("contracthit",criminalContractCommand);
 bot.command("crime",crimeCommand);
+bot.command("scene",sceneCommand);
+bot.command("lawyer",lawyerCommand);
+bot.command("dialogue",dialogueCommand);
 bot.command("path",pathCommand);
 bot.command("gangs",gangsCommand);
 bot.command("street",streetCommand);
@@ -82,4 +86,4 @@ bot.action("menu:gangs",async ctx=>{await ctx.answerCbQuery();await gangsCommand
 bot.action("menu:crimes",async ctx=>{await ctx.answerCbQuery();await crimeCommand(ctx);});
 bot.action("menu:help",async ctx=>{await ctx.answerCbQuery();await helpCommand(ctx);});
 
-bot.on("text",async ctx=>{await ctx.reply("Commande inconnue. Ouvre /menu ou consulte /help.");});
+bot.on("text",unknownCommandReply);
