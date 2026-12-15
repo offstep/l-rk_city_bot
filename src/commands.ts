@@ -192,12 +192,13 @@ export async function createBusinessCommand(ctx:Context){
  if(parts.length!==3||parts.some(x=>!x)||parts[0].length>80||parts[1].length>50||parts[2].length>400){
   await ctx.reply("Utilisation : /business create Nom | Secteur | Description");return;
  }
- const [name,sector,description]=parts;
+ const name=parts[0]??"";const sector=parts[1]??"";const description=parts[2]??"";
  try{
   const r=await pool.query<{id:number}>(`INSERT INTO city_businesses(name,sector,description,district_id,share_price,total_shares,reputation,owner_player_id)
    SELECT $1,$2,$3,district_id,1,10000,50,id FROM players WHERE id=$4 RETURNING id`,[name,sector,description,p.id]);
-  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'business_created',$2)",[p.id,JSON.stringify({business_id:r.rows[0].id,name})]);
-  await ctx.reply(`🏢 <b>Entreprise fondée</b>\n${safe(name)} (#${r.rows[0].id})\nSecteur : ${safe(sector)}\n\nTu es son propriétaire. La ville attend maintenant que tu la développes.`,{parse_mode:"HTML"});
+  const created=r.rows[0];if(!created){await ctx.reply("Création impossible.");return;}
+  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'business_created',$2)",[p.id,JSON.stringify({business_id:created.id,name})]);
+  await ctx.reply(`🏢 <b>Entreprise fondée</b>\n${safe(name)} (#${created.id})\nSecteur : ${safe(sector)}\n\nTu es son propriétaire. La ville attend maintenant que tu la développes.`,{parse_mode:"HTML"});
  }catch(e){console.error("[business] creation failed",e);await ctx.reply("Impossible de créer cette entreprise. Vérifie que son nom n'est pas déjà utilisé.");}
 }
 export async function populationCommand(ctx:Context){
