@@ -16,7 +16,7 @@ export async function npcRelationsCommand(ctx:Context){
     AND (b.is_core=TRUE OR EXISTS(SELECT 1 FROM npc_discoveries d WHERE d.npc_id=b.id AND d.player_id=$1))
   ORDER BY r.intensity DESC LIMIT 50`,[player.id]);
  const rows=r.rows.map(x=>`<b>${esc(x.a)} ↔ ${esc(x.b)}</b>\n${labels[x.type]??esc(x.type)} · ${statusLabel[x.status]??esc(x.status)} · ${x.intensity}/100\n${x.status==="secret"?"<i>Un lien confidentiel dont les détails restent inconnus.</i>":esc(x.description)}`);
- await ctx.reply("<b>🕸️ RÉSEAU RELATIONNEL DE LÜRK CITY</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nLes personnages ne vivent pas isolés : ils s'aident, se trahissent, se doivent de l'argent et se disputent des territoires. Leurs liens évoluent au fil des rencontres.\n\n"+(rows.join("\n\n")||"Les relations seront révélées au fil de tes découvertes.")+"\n\n<code>/npc Raymond</code> · <code>/npc Dembe</code>",{parse_mode:"HTML"});
+ await ctx.reply("<b>🕸️ RÉSEAU RELATIONNEL DE LÜRK CITY</b>\n<code>────────────────────</code>\nLes personnages ne vivent pas isolés : ils s'aident, se trahissent, se doivent de l'argent et se disputent des territoires. Leurs liens évoluent au fil des rencontres.\n\n"+(rows.join("\n\n")||"Les relations seront révélées au fil de tes découvertes.")+"\n\n<code>/npc Raymond</code> · <code>/npc Dembe</code>",{parse_mode:"HTML"});
 }
 
 export async function updateNpcRelationships(npcId:string,delta:number){
