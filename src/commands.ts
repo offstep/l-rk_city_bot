@@ -3,6 +3,7 @@ import { Markup } from "telegraf";
 import type { PoolClient } from "pg";
 import { pool } from "./db.js";
 import { formatInteger } from "./format.js";
+import { refreshTitles } from "./titles.js";
 
 const bar = "━━━━━━━━━━━━━━━━━━━━";
 const money = (v: string | number | bigint) => `${formatInteger(v)} ₡`;
@@ -10,10 +11,10 @@ const safe = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace
 const head = (emoji: string, name: string) => `<b>${emoji}  ${name.toUpperCase()}</b>\n<code>${bar}</code>`;
 const args = (ctx: Context) => ((ctx.message as {text?:string}|undefined)?.text ?? "").trim().split(/\s+/).slice(1);
 const keyboard = () => Markup.inlineKeyboard([
- [Markup.button.callback("👤 Profil","menu:profile"),Markup.button.callback("🏦 Banque","menu:bank")],
+ [Markup.button.callback("👤 Profil","menu:profile"),Markup.button.callback("📜 Titres","menu:titles")],
  [Markup.button.callback("🗺️ Quartiers","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
  [Markup.button.callback("⚒️ Travail","menu:work"),Markup.button.callback("🎁 Prime","menu:daily")],
- [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("📈 Marché","menu:market")],
+ [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("👥 Population","menu:population")],
  [Markup.button.callback("🎯 Contrats","menu:contracts"),Markup.button.callback("🕵️ Intel","menu:intel")]
 ]);
 type Player = {id:string;display_name:string;cash:string;bank_balance:string;level:number;experience:string;reputation:number;energy:number;district_name:string|null};
@@ -82,7 +83,14 @@ export async function startCommand(ctx:Context){
 export async function menuCommand(ctx:Context){await ctx.reply(`${head("🏙️","LÜRK CITY • Centre de contrôle")}Choisis une section pour agir dans la ville.`,{parse_mode:"HTML",...keyboard()});}
 export async function profileCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
- await ctx.reply(`${head("👤","Dossier citoyen")}<b>${safe(p.display_name)}</b>\n<code>ID ${p.id}</code>\n\n💵 Liquidités : <b>${money(p.cash)}</b>\n🏦 Banque : <b>${money(p.bank_balance)}</b>\n⭐ Niveau : <b>${p.level}</b> · ✨ XP : <b>${formatInteger(p.experience)}</b>\n⚡ Énergie : <b>${p.energy}/100</b>\n🏅 Réputation : <b>${p.reputation}</b>\n📍 Quartier : <b>${safe(p.district_name??"Central")}</b>`,{parse_mode:"HTML"});
+ const achievements=await refreshTitles(p.id);
+ const titleNames=achievements.all.filter(([code])=>achievements.unlocked.includes(code)).map(([,emoji,name])=>emoji+" "+name);
+ const totals=await pool.query<{wealth:string;crime_count:string;gang:string|null;company:string|null;followers:number}>(`SELECT (p.cash+p.bank_balance)::text wealth,p.crimes_committed::text crime_count,
+ (SELECT gang_name FROM player_gang_memberships WHERE player_id=p.id) gang,
+ (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,p.follower_count followers
+ FROM players p WHERE p.id=$1`,[p.id]);
+ const s=totals.rows[0];
+ await ctx.reply(`${head("🌑","Dossier personnel")}<b>💫 ${safe(p.display_name)}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${titleNames.length?"🏅 "+titleNames.join(" · "):"Aucun titre débloqué"}\n\n🌑 ${safe(p.district_name??"Central")} · ⚖️ Neutre\n⭐ Niveau ${p.level} · Rang réputation #—\n\n💰 Fortune : <b>${money(s?.wealth??p.cash)}</b>\n🚨 Wanted : ${"🔴".repeat(Math.min(5,Number(0)))}⚫⚫⚫⚫⚫\n📋 Casier : ${s?.crime_count??"0"} crime(s)\n☯️ Karma : 😐 +0\n\n🔫 Gang : ${s?.gang?"Affilié":"Aucun"}\n🏢 Entreprise : ${s?.company?"PDG":"Aucune"}\n🎖️ Badges : 0 · 🏅 Titres : ${achievements.unlocked.length}\n🏆 Followers : ${s?.followers??0}\n\n📊 Réputation : ${p.reputation} pts\n\n<code>/titles pour voir les 29 titres</code>`,{parse_mode:"HTML"});
 }
 export async function bankCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;const [op,raw]=args(ctx);
@@ -100,9 +108,9 @@ export async function dailyCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
  const r=await tx(async c=>{const q=await c.query<{last_daily_at:Date|null}>("SELECT last_daily_at FROM players WHERE id=$1 FOR UPDATE",[p.id]);const last=q.rows[0]?.last_daily_at;
   if(last&&Date.now()-new Date(last).getTime()<86400000)return {ok:false as const,wait:86400000-(Date.now()-new Date(last).getTime())};
-  await c.query("UPDATE players SET cash=cash+500,bank_balance=bank_balance+100,experience=experience+25,energy=100,last_daily_at=NOW() WHERE id=$1",[p.id]);await action(c,p.id,"daily_reward",{cash:500,bank:100});return {ok:true as const};});
+  await c.query("UPDATE players SET cash=cash+500,experience=experience+25,energy=100,last_daily_at=NOW() WHERE id=$1",[p.id]);await action(c,p.id,"daily_reward",{cash:500});return {ok:true as const};});
  if(!r.ok){const h=Math.floor(r.wait/3600000),m=Math.ceil(r.wait%3600000/60000);await ctx.reply(`⏳ Prime déjà récupérée. Reviens dans ${h} h ${m} min.`);return;}
- await ctx.reply(`${head("🎁","Prime quotidienne")}<b>+500 ₡</b> en espèces\n<b>+100 ₡</b> à la banque\n<b>+25 XP</b>\n⚡ Énergie restaurée à 100 %\n\n<i>À demain, citoyen.</i>`,{parse_mode:"HTML"});
+ await ctx.reply(`${head("🎁","Prime quotidienne")}<b>+500 ₡</b> en espèces\n<b>+25 XP</b>\n⚡ Énergie restaurée à 100 %\n\n<i>À demain, citoyen.</i>`,{parse_mode:"HTML"});
 }
 export async function workCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
@@ -131,9 +139,9 @@ export async function leaderboardCommand(ctx:Context){
  await long(ctx,head("🏆","Classement des citoyens"),r.rows.map((p,i)=>`${i+1}. <b>${safe(p.display_name)}</b> — niv. ${p.level}\n🏅 ${p.reputation} réputation · 💵 ${money(p.cash)}`).length?r.rows.map((p,i)=>`${i+1}. <b>${safe(p.display_name)}</b> — niv. ${p.level}\n🏅 ${p.reputation} réputation · 💵 ${money(p.cash)}`):["Aucun citoyen classé."]);
 }
 export async function businessesCommand(ctx:Context){
- const r=await pool.query<{id:number;name:string;sector:string;district:string|null;share_price:string;reputation:number;description:string}>("SELECT b.id,b.name,b.sector,d.name district,b.share_price::text,b.reputation,b.description FROM city_businesses b LEFT JOIN districts d ON d.id=b.district_id ORDER BY b.reputation DESC");
- const items=r.rows.map(b=>`<b>#${b.id} · ${safe(b.name)}</b>\n${safe(b.sector)} · ${safe(b.district??"Ville")}\nAction : <b>${money(b.share_price)}</b> · Réputation : ${b.reputation}/100\n${safe(b.description)}`);
- await long(ctx,head("🏢","Tissu économique"),[...(items.length?items:["Aucune entreprise enregistrée."]),"<i>/invest ID NOMBRE_ACTIONS — investir dans une entreprise</i>"]);
+ const r=await pool.query<{id:number;name:string;sector:string;district:string|null;reputation:number;description:string;owner:string|null}>("SELECT b.id,b.name,b.sector,d.name district,b.reputation,b.description,p.display_name owner FROM city_businesses b LEFT JOIN districts d ON d.id=b.district_id LEFT JOIN players p ON p.id=b.owner_player_id ORDER BY b.reputation DESC");
+ const items=r.rows.map(b=>`<b>#${b.id} · ${safe(b.name)}</b>\n${safe(b.sector)} · ${safe(b.district??"Ville")}\nPropriétaire : ${safe(b.owner??"Indépendante")} · Réputation : ${b.reputation}/100\n${safe(b.description)}`);
+ await long(ctx,head("🏢","Tissu économique"),[...(items.length?items:["Aucune entreprise enregistrée."]),"<i>/business create Nom | Secteur | Description — fonder une entreprise</i>"]);
 }
 export async function investCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;const [a,b]=args(ctx),id=Number(a),qty=Number(b);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(qty)||qty<1||qty>100000){await ctx.reply("Usage : /invest ID NOMBRE_ACTIONS — voir /businesses");return;}
@@ -179,13 +187,36 @@ export async function newsCommand(ctx:Context){
  const r=await pool.query<{title:string;description:string;severity:number}>("SELECT title,description,severity FROM world_events WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY created_at DESC LIMIT 5");
  await long(ctx,head("📰","LÜRK NEWS"),r.rows.map(e=>`<b>• ${safe(e.title)}</b> · intensité ${e.severity}/5\n${safe(e.description)}`).length?r.rows.map(e=>`<b>• ${safe(e.title)}</b> · intensité ${e.severity}/5\n${safe(e.description)}`):["La ville est calme… pour l'instant."]);
 }
-export async function helpCommand(ctx:Context){
+
+export async function createBusinessCommand(ctx:Context){
+ const p=await requirePlayer(ctx);if(!p)return;
+ const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\\/business\\s+create\\s+/i,"");
+ const parts=raw.split("|").map(x=>x.trim());
+ if(parts.length!==3||parts.some(x=>!x)||parts[0].length>80||parts[1].length>50||parts[2].length>400){
+  await ctx.reply("Utilisation : /business create Nom | Secteur | Description");return;
+ }
+ const [name,sector,description]=parts;
+ try{
+  const r=await pool.query<{id:number}>(`INSERT INTO city_businesses(name,sector,description,district_id,share_price,total_shares,reputation,owner_player_id)
+   SELECT $1,$2,$3,district_id,1,10000,50,id FROM players WHERE id=$4 RETURNING id`,[name,sector,description,p.id]);
+  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'business_created',$2)",[p.id,JSON.stringify({business_id:r.rows[0].id,name})]);
+  await ctx.reply(`🏢 <b>Entreprise fondée</b>\n${safe(name)} (#${r.rows[0].id})\nSecteur : ${safe(sector)}\n\nTu es son propriétaire. La ville attend maintenant que tu la développes.`,{parse_mode:"HTML"});
+ }catch(e){console.error("[business] creation failed",e);await ctx.reply("Impossible de créer cette entreprise. Vérifie que son nom n'est pas déjà utilisé.");}
+}
+export async function populationCommand(ctx:Context){
+ const [npcs,players]=await Promise.all([
+  pool.query<{total:string;active:string}>(`SELECT COUNT(*)::text total,COUNT(*) FILTER(WHERE status='active')::text active FROM npc_characters`),
+  pool.query<{total:string;online:string}>(`SELECT COUNT(*)::text total,COUNT(*) FILTER(WHERE last_seen_at>NOW()-INTERVAL '24 hours')::text online FROM players`)
+ ]);
+ await ctx.reply(`<b>👥 POPULATION DE LÜRK CITY</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n<b>Habitants PNJ</b> : ${npcs.rows[0]?.total??0}\nActifs : ${npcs.rows[0]?.active??0}\n\n<b>Citoyens joueurs</b> : ${players.rows[0]?.total??0}\nActifs sur 24 h : ${players.rows[0]?.online??0}\n\n<i>Les habitants et les joueurs partagent la même ville, ses quartiers, ses relations et son économie.</i>`,{parse_mode:"HTML"});
+}
+\nexport async function helpCommand(ctx:Context){
  await long(ctx,head("📖","Guide du citoyen"),[
- "<b>👤 PERSONNAGE</b>\\n/start · /menu · /profile · /top",
- "<b>💰 ARGENT & ACTIVITÉ</b>\\n/bank · /daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
+ "<b>👤 PERSONNAGE</b>\\n/start · /menu · /profile · /top · /titles · /population",
+ "<b>💰 ARGENT & ACTIVITÉ</b>\\n/daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
  "<b>🗺️ VILLE</b>\\n/city · /travel quartier · /news · /missions · /intel · /contracts",
  "<b>🤖 PERSONNAGES & RELATIONS</b>\\n/npc · /npc Raymond · /npc Dembe · /npc agenda · /relations",
- "<b>📊 ÉCONOMIE</b>\\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
+ "<b>📊 ÉCONOMIE</b>\\n/businesses · /business create Nom | Secteur | Description",
  "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE"
  ]);
 }
