@@ -40,7 +40,7 @@ export async function refreshTitles(playerId:string) {
  (SELECT COUNT(*)::int FROM player_badges b WHERE b.player_id=p.id) AS badges,
  (SELECT COUNT(*)::int FROM player_posts n WHERE n.player_id=p.id) AS posts
  FROM players p WHERE p.id=$1`,[playerId]);
- const p=q.rows[0]; if(!p) return [];
+ const p=q.rows[0]; if(!p) return {unlocked:[] as string[],all:titles};
  const cash=BigInt(p.cash??0)+BigInt(p.bank_balance??0);
  const checks:Record<string,boolean>={
   newcomer:true,first_blood:Number(p.crimes_committed)>=1,repeat_offender:Number(p.crimes_committed)>=10,
