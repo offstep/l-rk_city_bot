@@ -89,13 +89,14 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
    [player.id,hour,player.district_slug,player.crime_level,player.cash,player.bank_balance,player.level,trigger]
   );
   const n=q.rows[0];if(!n)return;
-  const options=scenes[n.id]??genericScenes[n.category]??genericScenes.resident;
+  const options=scenes[n.id]??genericScenes[n.category]??["Un habitant du quartier remarque ta présence et cherche à entrer en contact."];
   const scene=options[Math.floor(Math.random()*options.length)];
   const result=Math.random()<0.52?1:-1;
   const wealthDelta=result*(50+Math.floor(Math.random()*451));
   const influenceDelta=result*(1+Math.floor(Math.random()*3));
   const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central","oldtown":"oldtown"};
-  const district=await pool.query<{id:string}>("SELECT id FROM districts WHERE slug=$1",[districtMap[n.district_slug]??"central"]);
+  const districtSlug:string=districtMap[n.district_slug] || "central";
+  const district=await pool.query<{id:string}>("SELECT id FROM districts WHERE slug=$1",[districtSlug]);
   await pool.query("INSERT INTO npc_discoveries(player_id,npc_id,discovery_reason) VALUES($1,$2,$3) ON CONFLICT(player_id,npc_id) DO NOTHING",[player.id,n.id,"condition:"+n.spawn_rule]);
   await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) VALUES($1,$2,$3,$4,$5)",[n.id,player.id,trigger,scene,n.district_slug]);
   await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_intervention',$2)",[player.id,JSON.stringify({npc_id:n.id,trigger,spawn_rule:n.spawn_rule})]);
