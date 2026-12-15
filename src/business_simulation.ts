@@ -1,14 +1,14 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
+const money=(n:string|number|bigint)=>Number(n).toLocaleString("fr-FR")+" ₡";
 const args=(ctx:Context)=>((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1);
 async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.query<{id:string;cash:string}>("SELECT id,cash::text FROM players WHERE telegram_id=$1",[ctx.from.id]);return r.rows[0]??null;}
 export async function businessManageCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const [op,...a]=args(ctx);
  if(op==="invest"){
-  const id=Number(a[0]),amount=/^\d+$/.test(a[1]??"")?BigInt(a[1]):0n;
+  const id=Number(a[0]),amount=/^\d+$/.test(a[1]??"")?BigInt(a[1]??"0"):0n;
   if(!Number.isSafeInteger(id)||id<1||amount<=0n){await ctx.reply("Usage : /biz invest ID montant");return;}
   const c=await pool.connect();try{await c.query("BEGIN");
    const b=await c.query<{name:string;treasury:string}>("SELECT name,treasury::text FROM city_businesses WHERE id=$1 FOR UPDATE",[id]);
@@ -23,7 +23,7 @@ export async function businessManageCommand(ctx:Context){
   }catch(e){await c.query("ROLLBACK");console.error("[biz] invest",e);await ctx.reply("Investissement impossible.");}finally{c.release();}return;
  }
  if(op==="hire"){
-  const id=Number(a[0]),salary=/^\d+$/.test(a[a.length-1]??"")?BigInt(a[a.length-1]):0n,name=a[1],job=a.slice(2,-1).join(" ");
+  const id=Number(a[0]),salary=/^\d+$/.test(a[a.length-1]??"")?BigInt(a[a.length-1]??"0"):0n,name=a[1],job=a.slice(2,-1).join(" ");
   if(!Number.isSafeInteger(id)||id<1||!name||!job||salary<=0n){await ctx.reply("Usage : /biz hire ID Nom_du_salarié Poste Salaire");return;}
   const c=await pool.connect();try{await c.query("BEGIN");
    const b=await c.query<{name:string;owner_player_id:string|null}>("SELECT name,owner_player_id FROM city_businesses WHERE id=$1 FOR UPDATE",[id]);
