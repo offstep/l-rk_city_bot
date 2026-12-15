@@ -37,7 +37,7 @@ export async function maybeCareerOffer(ctx:Context){
   if(!openings.rows.length)return;
   const chosen=openings.rows[0];if(!chosen)return;
   const r=await pool.query<{id:string}>(
-   "INSERT INTO business_job_offers(opening_id,player_id,recruiter_npc_id) VALUES($1,$2,$3) ON CONFLICT(opening_id,player_id) DO UPDATE SET status='pending',created_at=NOW(),expires_at=NOW()+INTERVAL '7 days' WHERE business_job_offers.status IN ('declined','expired') RETURNING id",
+   "INSERT INTO business_job_offers(opening_id,player_id,recruiter_npc_id) VALUES($1,$2,$3) ON CONFLICT(opening_id,player_id) DO UPDATE SET status='pending',created_at=NOW(),expires_at=NOW()+INTERVAL '7 days' WHERE business_job_offers.status IN ('declined','expired') OR (business_job_offers.status='pending' AND business_job_offers.expires_at<=NOW()) RETURNING id",
    [chosen.id,p.id,chosen.recruiter_id]);
   if(!r.rows[0])return;
   await pool.query("INSERT INTO npc_discoveries(player_id,npc_id,discovery_reason) VALUES($1,$2,'career_recruitment') ON CONFLICT(player_id,npc_id) DO NOTHING",[p.id,chosen.recruiter_id]);
@@ -48,6 +48,15 @@ export async function maybeCareerOffer(ctx:Context){
 
 export async function careerCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
+ const action=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/)[1]?.toLowerCase();
+ if(action==="quit"){
+  const r=await pool.query<{business_id:string;business_name:string;salary:string}>("UPDATE business_employees e SET status='resigned' FROM city_businesses b WHERE e.business_id=b.id AND e.player_id=$1 AND e.status='active' RETURNING e.business_id,b.name business_name,e.salary::text",[p.id]);
+  if(!r.rows[0]){await ctx.reply("Tu n'occupes actuellement aucun poste.");return;}
+  await pool.query("UPDATE city_businesses SET employee_count=GREATEST(0,employee_count-1),monthly_expenses=GREATEST(0,monthly_expenses-$1) WHERE id=$2",[r.rows[0].salary,r.rows[0].business_id]);
+  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'career_resigned',$2)",[p.id,JSON.stringify({business_id:r.rows[0].business_id})]);
+  await ctx.reply("Tu as quitté ton poste chez "+esc(r.rows[0].business_name)+". Tu peux désormais chercher une nouvelle opportunité.");
+  return;
+ }
  const [employee,offers,work]=await Promise.all([
   pool.query<{business_name:string;job_title:string;career_rank:string;salary:string;completed_shifts:number;owner_name:string}>(
    `SELECT b.name business_name,e.job_title,e.career_rank,e.salary::text,e.completed_shifts,p.display_name owner_name
