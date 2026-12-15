@@ -40,17 +40,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   const update = req.body as Update | undefined;
   if (!update || typeof update !== "object" || !("update_id" in update)) {
+    console.warn("[telegram] Rejected malformed update.");
     res.statusCode = 400;
     res.end("Invalid Telegram update");
     return;
   }
 
+  console.info(`[telegram] Update ${update.update_id} received.`);
   try {
     await bot.handleUpdate(update);
+    console.info(`[telegram] Update ${update.update_id} processed.`);
     res.statusCode = 200;
     res.end("OK");
   } catch (error) {
-    console.error("[telegram] Webhook processing failed:", error);
+    console.error(`[telegram] Update ${update.update_id} failed:`, error);
     res.statusCode = 500;
     res.end("Webhook processing failed");
   }
