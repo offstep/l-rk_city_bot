@@ -53,7 +53,7 @@ export async function npcCommand(ctx:Context){
  );
  if(!raw || raw==="liste" || raw==="annuaire"){
   const lines=visible.rows.map(n=>`🤖 <b>${esc(npcLabel(n))}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
-  await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires des personnes connues",{parse_mode:"HTML"});return;
+  await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>────────────────────</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires des personnes connues",{parse_mode:"HTML"});return;
  }
  if(raw==="agenda"){
   const lines=visible.rows.map(n=>`<b>${esc(npcLabel(n))}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
@@ -66,7 +66,7 @@ export async function npcCommand(ctx:Context){
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
  const dossierEncounter=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status) VALUES($1,$2,$3,'open') RETURNING id",[player.id,n.id,"Ouverture du dossier : "+n.display_name]);
  const dossierEncounterId=dossierEncounter.rows[0]?.id;
- await ctx.reply(`<b>🗂️ DOSSIER — ${esc(npcLabel(n).toUpperCase())}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<b>Tu veux lui parler ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:`npc:talk:${dossierEncounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${dossierEncounterId}`}],[{text:"💰 Négocier",callback_data:`npc:negotiate:${dossierEncounterId}`}]]}});
+ await ctx.reply(`<b>🗂️ DOSSIER — ${esc(npcLabel(n).toUpperCase())}</b>\n<code>────────────────────</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<b>Tu veux lui parler ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:`npc:talk:${dossierEncounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${dossierEncounterId}`}],[{text:"💰 Négocier",callback_data:`npc:negotiate:${dossierEncounterId}`}]]}});
 }
 
 export async function maybeNpcIntervention(ctx:Context,trigger:string){
@@ -178,10 +178,10 @@ export async function playerStatsCommand(ctx:Context){
   `<b>${esc(p.display_name.toUpperCase())}</b>`,
   `NIVEAU ${p.level}  ·  RÉPUTATION ${rep}/100`,
   `<code>${bar(rep)}</code>`,
-  "<code>━━━━━━━━━━━━━━━━━━━━</code>",
+  "<code>────────────────────</code>",
   "<b>APTITUDES</b>",
   lines,
-  "<code>━━━━━━━━━━━━━━━━━━━━</code>",
+  "<code>────────────────────</code>",
   "<i>Tes aptitudes évoluent avec tes choix et tes actions dans la ville.</i>"
  ].join("\n");
  await ctx.reply(message,{parse_mode:"HTML"});
