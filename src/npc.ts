@@ -90,7 +90,7 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   );
   const n=q.rows[0];if(!n)return;
   const options=scenes[n.id]??genericScenes[n.category]??["Un habitant du quartier remarque ta présence et cherche à entrer en contact."];
-  const scene=options[Math.floor(Math.random()*options.length)];
+  const scene=options[Math.floor(Math.random()*options.length)]??"Un contact local cherche à entrer en relation avec toi.";
   const result=Math.random()<0.52?1:-1;
   const wealthDelta=result*(50+Math.floor(Math.random()*451));
   const influenceDelta=result*(1+Math.floor(Math.random()*3));
