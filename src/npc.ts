@@ -56,7 +56,7 @@ export async function npcCommand(ctx:Context){
   await ctx.reply("<b>🗓️ PRÉSENCES CONNUES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Les horaires sont des fenêtres de présence possibles. Les apparitions rares dépendent aussi des conditions du monde.</i>",{parse_mode:"HTML"});return;
  }
  const key=aliases[raw]??raw.replace(/\s+/g,"");
- const n=visible.rows.find(x=>x.id===key||x.display_name.toLowerCase()===raw);
+ const n=visible.rows.find(x=>x.id===key||x.display_name.toLowerCase()===raw||x.display_name.toLowerCase().startsWith(raw+" "));
  if(!n){await ctx.reply("Dossier introuvable ou pas encore découvert. Continue d'explorer les quartiers et de participer à la vie de la ville.");return;}
  const recent=await pool.query<{outcome:string;created_at:Date}>("SELECT outcome,created_at FROM npc_interactions WHERE npc_id=$1 AND player_id=$2 ORDER BY created_at DESC LIMIT 4",[n.id,player.id]);
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
