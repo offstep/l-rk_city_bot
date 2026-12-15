@@ -6,7 +6,7 @@ import { npcRelationsCommand } from "./relationships.js";
 import { titlesCommand } from "./titles.js";
 import {
  businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
- investCommand,leaderboardCommand,marketCommand,menuCommand,missionsCommand,newsCommand,
+ leaderboardCommand,menuCommand,missionsCommand,newsCommand,
  profileCommand,startCommand,travelCommand,workCommand
 } from "./commands.js";
 
