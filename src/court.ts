@@ -3,7 +3,7 @@ import { pool } from "./db.js";
 
 const money=(n:number)=>n.toLocaleString("fr-FR")+" ₡";
 const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const bar="━━━━━━━━━━━━━━━━━━━━";
+const bar="────────────────────";
 
 export async function courtCommand(ctx:Context){
  if(!ctx.from)return;
