@@ -7,6 +7,25 @@ async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.q
 export async function businessManageCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const [op,...a]=args(ctx);
+ if(op==="payroll"){
+  const id=Number(a[0]);if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /biz payroll ID");return;}
+  const c=await pool.connect();try{await c.query("BEGIN");
+   const business=await c.query<{name:string;treasury:string;owner_player_id:string|null}>("SELECT name,treasury::text,owner_player_id FROM city_businesses WHERE id=$1 FOR UPDATE",[id]);
+   const company=business.rows[0];if(!company||company.owner_player_id!==p.id){await c.query("ROLLBACK");await ctx.reply("Entreprise introuvable ou tu n'en es pas propriétaire.");return;}
+   const month=await c.query<{period:string}>("SELECT date_trunc('month',CURRENT_DATE)::date::text period");
+   const period=month.rows[0]?.period;if(!period){await c.query("ROLLBACK");await ctx.reply("Période de paie introuvable.");return;}
+   const prior=await c.query("SELECT 1 FROM business_payroll_runs WHERE business_id=$1 AND payroll_month=$2",[id,period]);
+   if(prior.rowCount){await c.query("ROLLBACK");await ctx.reply("La paie de ce mois a déjà été réglée.");return;}
+   const staff=await c.query<{player_id:string;employee_name:string;salary:string}>("SELECT player_id,employee_name,salary::text FROM business_employees WHERE business_id=$1 AND status='active' AND player_id IS NOT NULL FOR UPDATE",[id]);
+   const total=staff.rows.reduce((sum,e)=>sum+BigInt(e.salary),0n);
+   if(total<=0n){await c.query("ROLLBACK");await ctx.reply("Aucun salarié-joueur à rémunérer pour le moment.");return;}
+   if(BigInt(company.treasury)<total){await c.query("ROLLBACK");await ctx.reply("Trésorerie insuffisante. Il faut "+money(total)+" pour régler toute l'équipe; trésorerie disponible : "+money(company.treasury)+". Aucun salaire n'a été versé.");return;}
+   for(const employee of staff.rows)await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[employee.salary,employee.player_id]);
+   await c.query("UPDATE city_businesses SET treasury=treasury-$1 WHERE id=$2",[total.toString(),id]);
+   await c.query("INSERT INTO business_payroll_runs(business_id,payroll_month,total_paid,paid_by_player_id) VALUES($1,$2,$3,$4)",[id,period,total.toString(),p.id]);
+   await c.query("COMMIT");await ctx.reply("💶 PAIE MENSUELLE RÉGLÉE\n"+esc(company.name)+"\nSalariés payés : "+staff.rows.length+"\nTotal versé : "+money(total)+"\nPériode : "+period);
+  }catch(e){await c.query("ROLLBACK");console.error("[biz] payroll",e);await ctx.reply("Impossible de régler la paie.");}finally{c.release();}return;
+ }
  if(op==="opening"){
   const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\/biz\s+opening\s+/i,"");
   const v=raw.split("|").map(x=>x.trim());
@@ -82,5 +101,5 @@ export async function businessManageCommand(ctx:Context){
   const r=await pool.query("INSERT INTO business_partnerships(business_a_id,business_b_id,terms,proposed_by_player_id) VALUES($1,$2,$3,$4) RETURNING id",[first,second,terms,p.id]);
   await ctx.reply("🤝 Proposition de partenariat #"+r.rows[0]?.id+" envoyée. L'autre propriétaire doit l'accepter.");return;
  }
- await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services\n/biz staff ID\n/biz promote ID_SALARIE\n/biz invest ID montant\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
+ await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services\n/biz payroll ID\n/biz staff ID\n/biz promote ID_SALARIE\n/biz invest ID montant\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
 }
