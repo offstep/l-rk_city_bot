@@ -68,5 +68,8 @@ bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await insti
 bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await missionsCommand(ctx);});
 bot.action("menu:intel",async ctx=>{await ctx.answerCbQuery();await intelCommand(ctx);});
 bot.action("menu:contracts",async ctx=>{await ctx.answerCbQuery();await contractsCommand(ctx);});
+bot.action("menu:career",async ctx=>{await ctx.answerCbQuery();await careerCommand(ctx);});
+bot.action("menu:gangs",async ctx=>{await ctx.answerCbQuery();await gangsCommand(ctx);});
+bot.action("menu:help",async ctx=>{await ctx.answerCbQuery();await helpCommand(ctx);});
 
 bot.on("text",async ctx=>{await ctx.reply("Commande inconnue. Ouvre /menu ou consulte /help.");});
