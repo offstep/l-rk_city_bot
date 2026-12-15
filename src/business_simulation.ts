@@ -34,7 +34,7 @@ export async function businessManageCommand(ctx:Context){
   }catch(e){await c.query("ROLLBACK");console.error("[biz] hire",e);await ctx.reply("Recrutement impossible.");}finally{c.release();}return;
  }
  if(op==="project"){
-  const id=Number(a[0]),amount=/^\d+$/.test(a[a.length-1]??"")?BigInt(a[a.length-1]):0n,title=a[1],description=a.slice(2,-1).join(" ");
+  const id=Number(a[0]),amount=/^\d+$/.test(a[a.length-1]??"")?BigInt(a[a.length-1]??"0"):0n,title=a[1],description=a.slice(2,-1).join(" ");
   if(!Number.isSafeInteger(id)||id<1||!title||!description||amount<=0n){await ctx.reply("Usage : /biz project ID Titre Description Capital_requis");return;}
   const own=await pool.query("SELECT id FROM city_businesses WHERE id=$1 AND owner_player_id=$2",[id,p.id]);if(!own.rowCount){await ctx.reply("Tu dois posséder cette entreprise.");return;}
   const r=await pool.query("INSERT INTO business_projects(business_id,title,description,required_capital) VALUES($1,$2,$3,$4) RETURNING id",[id,title,description,amount.toString()]);
