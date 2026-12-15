@@ -31,6 +31,7 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("🕵️ Renseignements","menu:intel"),Markup.button.callback("🤝 Contrats","menu:contracts")],
  [Markup.button.callback("🎭 Braquages & cyber","menu:crimes")],
  [Markup.button.callback("🚔 Police","menu:police"),Markup.button.callback("🔒 Prison","menu:jail")],
+ [Markup.button.callback("⚖️ Tribunal & casier","menu:court")],
  [Markup.button.callback("🏅 Titres","menu:titles")],
  [Markup.button.callback("📖 Toutes les commandes","menu:help")]
 ]);
@@ -103,6 +104,7 @@ export async function startCommand(ctx:Context){
    {command:"crime",description:"Braquages, cyber-défis et crimes fictifs"},
    {command:"police",description:"Consulter ton dossier de police"},
    {command:"jail",description:"Consulter ta détention ou payer la caution"},
+   {command:"court",description:"Audience, avocat et casier judiciaire"},
    {command:"scene",description:"Générer une scène de vie en ville"},
    {command:"lawyer",description:"Parler à un avocat fictif"},
    {command:"dialogue",description:"Rencontrer un habitant ou interlocuteur"},
@@ -267,6 +269,7 @@ export async function helpCommand(ctx:Context){
   "<b>🌒 RÉSEAUX & RECRUTEMENT</b>\n/gangs — découvrir les réseaux criminels et leurs dirigeants\n/street — tenter une mission de rue (délai de 30 min)\n/gangoffers — consulter les propositions de recrutement\n/gangjoin ID — accepter une proposition de gang\nLes recruteurs te repèrent selon ta progression : aucune affiliation de haut rang n'est offerte au départ.",
   "<b>🎭 BRAQUAGES, CYBER & CRIMES PLANIFIÉS</b>\\n/crime list — voir les scénarios fictifs disponibles\\n/crime start robbery — braquage narratif (niveau 3, Underworld)\\n/crime start cyber — mini-jeu cyber fictif (niveau 5, Underworld)\\n/crime start heist | Lieu fictif — crime planifié en équipe (niveau 8 + organisation)\\n/crime status — consulter ton opération\\n/crime choose ID A|B — choisir la suite du scénario\\n/crime abandon — abandonner une opération\\nLes défis cyber sont abstraits : aucune vraie cible, intrusion ou technique informatique.\\n\\n<b>🕵️ PNJ, RELATIONS & CONTRATS PRIVÉS</b>\n/npc — consulter les personnages connus\n/npc Raymond — rechercher Raymond Reddington\n/npc Dembe — rechercher Dembe Zuma\n/relations — consulter les relations entre PNJ\n/contracthit list — afficher les demandes de contrat ouvertes\n/contracthit create TYPE | Cible fictive | Brief | Budget — déposer une demande (Corporate/Haute Société)\n/contracthit offer ID Prix Proposition — proposer un tarif (Underworld)\n/contracthit accept ID_OFFRE — accepter une offre reçue (client)",
   "<b>🚔 POLICE, ENQUÊTES & PRISON</b>\n/police — consulter ton niveau de recherche et les rapports\n/jail status — consulter ta détention et le temps restant\n/jail bail — payer ta caution si tu as les fonds\n/jail rules — lire les règles de détention\nLa police peut ouvrir une enquête ou t’interpeller lorsque ton niveau de recherche augmente. En détention, les activités de progression sont suspendues.\n\n",
+  "<b>⚖️ JUSTICE & CASIER JUDICIAIRE</b>\n/court — consulter ton affaire et la prochaine audience\n/court lawyer — engager un avocat (1 500 ₡)\n/court plead contest — contester les accusations\n/court plead guilty — reconnaître les faits\n/court hearing — assister à l’audience après le délai prévu\n/court record — consulter ton casier judiciaire\nLes décisions sont simulées et dépendent notamment de la défense, de la réputation et de ton choix de plaider.\n\n",
   "<b>🎭 VIE QUOTIDIENNE & DIALOGUES</b>\\n/scene — générer une scène vivante dans ton quartier\\n/lawyer — consulter un avocat fictif pour une scène de jeu\\n/dialogue — obtenir une réplique (police, presse, entreprise, rue)\\nLes dialogues sont générés localement à partir d’une grande bibliothèque de fragments combinables, sans connexion IA.\\n\\n",
   "<b>🧭 AIDE & ASTUCES</b>\n/help — afficher ce guide complet\nLes commandes avec ID utilisent l'identifiant affiché par la ville. Les actions réservées aux propriétaires, clients ou membres d'une organisation vérifient automatiquement tes droits.\nUtilise /menu pour accéder rapidement aux sections principales."
  ];
