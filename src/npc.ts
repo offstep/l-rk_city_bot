@@ -49,6 +49,16 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const scene=poolScenes[Math.floor(Math.random()*poolScenes.length)];
   await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) VALUES($1,$2,$3,$4,$5)",[n.id,p.rows[0].id,trigger,scene,n.district_slug]);
   await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_intervention',$2)",[p.rows[0].id,JSON.stringify({npc_id:n.id,trigger})]);
+  const result=Math.random()<0.52?1:-1;
+  const wealthDelta=result*(50+Math.floor(Math.random()*451));
+  const influenceDelta=result*(1+Math.floor(Math.random()*3));
+  await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth+$2),influence=LEAST(100,GREATEST(0,influence+$3)),reputation=LEAST(100,GREATEST(0,reputation+$3)),last_action_at=NOW() WHERE id=$1",[n.id,wealthDelta,influenceDelta]);
+  const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central"};
+  const district=await pool.query<{id:string}>("SELECT id FROM districts WHERE slug=$1",[districtMap[n.district_slug]??"central"]);
+  if(district.rows[0]){
+   await pool.query("UPDATE districts SET economic_activity=LEAST(100,GREATEST(0,economic_activity+$2)),crime_level=LEAST(100,GREATEST(0,crime_level+$3)) WHERE id=$1",[district.rows[0].id,result,n.id==="rook"||n.id==="miravoid"?result:0]);
+   await pool.query("INSERT INTO world_events(event_type,title,description,district_id,severity,source_type,metadata) VALUES($1,$2,$3,$4,$5,$6,$7)",["npc_activity",n.display_name+" : mouvement détecté",scene,district.rows[0].id,Math.abs(influenceDelta)>=2?2:1,"npc",JSON.stringify({npc_id:n.id,trigger})]);
+  }
   await ctx.reply(`🤖 <b>INTERVENTION — ${esc(n.display_name.toUpperCase())}</b>\n\n${esc(scene)}\n\n<code>/npc ${n.id}</code> · Ouvrir son dossier`,{parse_mode:"HTML"});
  }catch(error){console.error("[npc] intervention failed",error instanceof Error?error.message:"unknown error");}
 }
