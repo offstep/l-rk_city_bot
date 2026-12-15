@@ -4,10 +4,11 @@ import { pool } from "./db.js";
 type Npc = {
  id:string; display_name:string; role:string; district_slug:string; temperament:string;
  biography:string; public_goal:string; secret:string; active_hours:string; activity_days:string;
- influence:number; category:string; rare:boolean; spawn_rule:string;
+ influence:number; category:string; rare:boolean; spawn_rule:string; alias:string|null;
 };
 type PlayerContext = { id:string; level:number; cash:string; bank_balance:string; district_slug:string|null; crime_level:number };
 
+const npcLabel=(n:Npc)=>n.alias?`${n.display_name} « ${n.alias} »`:n.display_name;
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const districtName=(slug:string)=>slug.split("-").map(x=>x[0]?.toUpperCase()+x.slice(1)).join(" ");
 const aliases:Record<string,string>={nyx:"nyx",rook:"rook",miravoid:"miravoid",mira:"miravoid","zero-day":"zeroday",zeroday:"zeroday",casscrown:"casscrown",moth:"moth",vincenzo:"vincenzo"};
@@ -44,15 +45,15 @@ export async function npcCommand(ctx:Context){
  const player=await getPlayer(ctx);
  if(!player){await ctx.reply("Commence par /start pour créer ton personnage.");return;}
  const visible=await pool.query<Npc>(
-  "SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule FROM npc_characters n WHERE n.status='active' AND (n.is_core=TRUE OR EXISTS(SELECT 1 FROM npc_discoveries x WHERE x.npc_id=n.id AND x.player_id=$1)) ORDER BY n.is_core DESC,n.influence DESC",
+  "SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias FROM npc_characters n WHERE n.status='active' AND (n.is_core=TRUE OR EXISTS(SELECT 1 FROM npc_discoveries x WHERE x.npc_id=n.id AND x.player_id=$1)) ORDER BY n.is_core DESC,n.influence DESC",
   [player.id]
  );
  if(!raw || raw==="liste" || raw==="annuaire"){
-  const lines=visible.rows.map(n=>`🤖 <b>${esc(n.display_name)}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
+  const lines=visible.rows.map(n=>`🤖 <b>${esc(npcLabel(n))}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
   await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires des personnes connues",{parse_mode:"HTML"});return;
  }
  if(raw==="agenda"){
-  const lines=visible.rows.map(n=>`<b>${esc(n.display_name)}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
+  const lines=visible.rows.map(n=>`<b>${esc(npcLabel(n))}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
   await ctx.reply("<b>🗓️ PRÉSENCES CONNUES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Les horaires sont des fenêtres de présence possibles. Les apparitions rares dépendent aussi des conditions du monde.</i>",{parse_mode:"HTML"});return;
  }
  const key=aliases[raw]??raw.replace(/\s+/g,"");
@@ -60,7 +61,7 @@ export async function npcCommand(ctx:Context){
  if(!n){await ctx.reply("Dossier introuvable ou pas encore découvert. Continue d'explorer les quartiers et de participer à la vie de la ville.");return;}
  const recent=await pool.query<{outcome:string;created_at:Date}>("SELECT outcome,created_at FROM npc_interactions WHERE npc_id=$1 AND player_id=$2 ORDER BY created_at DESC LIMIT 4",[n.id,player.id]);
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
- await ctx.reply(`<b>🗂️ DOSSIER — ${esc(n.display_name.toUpperCase())}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<i>Certains éléments de ce dossier peuvent être incomplets ou volontairement trompeurs.</i>`,{parse_mode:"HTML"});
+ await ctx.reply(`<b>🗂️ DOSSIER — ${esc(npcLabel(n).toUpperCase())}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<i>Certains éléments de ce dossier peuvent être incomplets ou volontairement trompeurs.</i>`,{parse_mode:"HTML"});
 }
 
 export async function maybeNpcIntervention(ctx:Context,trigger:string){
