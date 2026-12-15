@@ -189,10 +189,10 @@ export async function createBusinessCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
  const raw=((ctx.message as {text?:string}|undefined)?.text??"").replace(/^\/business\s+create\s+/i,"");
  const parts=raw.split("|").map(x=>x.trim());
- if(parts.length!==3||parts.some(x=>!x)||parts[0].length>80||parts[1].length>50||parts[2].length>400){
+ const name=parts[0]??"";const sector=parts[1]??"";const description=parts[2]??"";
+ if(parts.length!==3||!name||!sector||!description||name.length>80||sector.length>50||description.length>400){
   await ctx.reply("Utilisation : /business create Nom | Secteur | Description");return;
  }
- const name=parts[0]??"";const sector=parts[1]??"";const description=parts[2]??"";
  try{
   const r=await pool.query<{id:number}>(`INSERT INTO city_businesses(name,sector,description,district_id,share_price,total_shares,reputation,owner_player_id)
    SELECT $1,$2,$3,district_id,1,10000,50,id FROM players WHERE id=$4 RETURNING id`,[name,sector,description,p.id]);
