@@ -1,19 +1,5 @@
-import { Telegraf } from "telegraf";
-import { config } from "./config.js";
+import { bot } from "./bot.js";
 import { checkDatabase, pool } from "./db.js";
-import { cityCommand, helpCommand, newsCommand, profileCommand, startCommand } from "./commands.js";
-
-const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN);
-
-bot.start(startCommand);
-bot.command("help", helpCommand);
-bot.command("profile", profileCommand);
-bot.command("city", cityCommand);
-bot.command("news", newsCommand);
-
-bot.catch((error, ctx) => {
-  console.error(`[telegram] Error while handling update ${ctx.update.update_id}:`, error);
-});
 
 async function shutdown(signal: string): Promise<void> {
   console.info(`[app] ${signal} received, shutting down…`);
@@ -28,7 +14,7 @@ process.once("SIGTERM", () => void shutdown("SIGTERM"));
 async function main(): Promise<void> {
   await checkDatabase();
   await bot.launch();
-  console.info("[telegram] LÜRK CITY bot is running.");
+  console.info("[telegram] LÜRK CITY bot is running in long-polling mode.");
 }
 
 main().catch(async (error) => {
