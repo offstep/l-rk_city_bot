@@ -111,6 +111,51 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
    await pool.query("INSERT INTO world_events(event_type,title,description,district_id,severity,source_type,metadata,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,NOW()+INTERVAL '24 hours')",["npc_activity",n.display_name+" : mouvement détecté",scene,district.rows[0].id,Math.abs(influenceDelta)>=2?2:1,"npc",JSON.stringify({npc_id:n.id,trigger,spawn_rule:n.spawn_rule})]);
   }
   const rarity=n.rare?"<b>✦ RENCONTRE RARE</b>\n":"";
-  await ctx.reply(`🤖 ${rarity}<b>RENCONTRE — ${esc(n.display_name.toUpperCase())}</b>\n\n${esc(scene)}\n\n<code>/npc ${n.id}</code> · Dossier ajouté à ton répertoire`,{parse_mode:"HTML"});
+  const encounter=await pool.query<{id:string}>(`INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status,created_at) VALUES($1,$2,$3,'open',NOW()) RETURNING id`,[player.id,n.id,scene]);
+  const encounterId=encounter.rows[0]?.id;
+  await ctx.reply(`🤖 ${rarity}<b>RENCONTRE — ${esc(n.display_name.toUpperCase())}</b>\\n\\n${esc(scene)}\\n\\n<code>/npc ${n.id}</code> · Dossier ajouté à ton répertoire\\n\\n<b>Comment réagir ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[
+   [{text:"💬 Discuter",callback_data:`npc:talk:${encounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${encounterId}`}],
+   [{text:"💰 Négocier",callback_data:`npc:negotiate:${encounterId}`}]
+  ]}});
  }catch(error){console.error("[npc] intervention failed",error instanceof Error?error.message:"unknown error");}
+}
+
+
+type EncounterAction = "talk" | "recruit" | "negotiate";
+export async function npcEncounterAction(ctx:Context,action:EncounterAction,encounterId:string){
+ if(!ctx.from)return;
+ const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;wealth:string}>(
+ `SELECT c.id,c.player_id,c.npc_id,c.encounter_text,c.status,n.display_name,n.role,n.temperament,n.category,n.influence,
+ p.level,p.reputation,p.strength,p.intelligence,p.charisma,p.discipline,p.street_smarts,p.cash::text wealth
+ FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id JOIN players p ON p.id=c.player_id
+ WHERE c.id=$1 AND p.telegram_id=$2`,[encounterId,ctx.from.id]);
+ const e=result.rows[0];
+ if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
+ if(e.status!=="open"){await ctx.answerCbQuery("Cette conversation est déjà terminée.",{show_alert:true});return;}
+ const skill=action==="talk"?e.charisma+e.intelligence:action==="recruit"?e.intelligence+e.discipline+e.reputation: e.charisma+e.street_smarts+e.reputation;
+ const threshold=action==="talk"?20:action==="recruit"?35:30;
+ const score=skill+Math.min(30,e.level*2)+Math.floor(Math.random()*25);
+ const hostile=e.category==="underworld"&&e.reputation<5&&Math.random()<0.2;
+ let outcome:string;let delta=0;let extra="";
+ if(hostile){
+  outcome="Refus brutal";delta=-2;extra="Deux silhouettes te barrent le passage. L'une pose la main sur son arme : « Tu as entendu. Dégage avant que ça tourne mal. »";
+ }else if(score>=threshold+28){
+  if(action==="recruit"){outcome="Recrutement accepté";delta=4;extra="« Tu as du potentiel. Fais tes preuves dès aujourd'hui : je te donne ta chance. »";}
+  else if(action==="negotiate"){outcome="Négociation favorable";delta=3;extra="« Tu sais défendre tes intérêts. On peut trouver un terrain d'entente. »";}
+  else{outcome="Bonne impression";delta=3;extra="« Intéressant. Tu n'es pas aussi ordinaire que je le pensais. On va garder le contact. »";}
+ }else if(score>=threshold){
+  outcome="Ouverture prudente";delta=1;extra=action==="recruit"?"« Le patron n'est pas là. Laisse ton dossier, je transmettrai. »":action==="negotiate"?"« Peut-être. Reviens avec une proposition plus sérieuse. »":"« Je t'écoute, mais ne confonds pas cette conversation avec une promesse. »";
+ }else if(score>=threshold-8){
+  outcome="Demande ajournée";delta=0;extra="« Fais tes preuves d'abord. Ici, les paroles ne valent pas grand-chose. »";
+ }else{
+  outcome="Recalé";delta=-2;
+  extra=choose(["« Tu te prends pour qui ? Je ne travaille pas avec des amateurs. »","« Bandit de bas étage. Je bosse avec des gens sérieux, pas des sous-merdes. »","« Le patron n'est pas là… et même s'il l'était, tu ne passerais pas la porte. »","Le garde te coupe la route : « Tu n'es pas attendu. Demi-tour. »"]);
+ }
+ await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
+ await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
+ await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
+ await pool.query("UPDATE npc_characters SET reputation=GREATEST(0,LEAST(100,reputation+CASE WHEN $2>0 THEN 1 ELSE -1 END)) WHERE id=$1",[e.npc_id,delta]);
+ await ctx.answerCbQuery("Réponse enregistrée.");
+ const label=action==="talk"?"DISCUSSION":action==="recruit"?"DEMANDE DE RECRUTEMENT":"NÉGOCIATION";
+ await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\\n\\n${extra}\\n\\n<b>Résultat :</b> ${esc(outcome)}\\n<b>Réputation :</b> ${delta>0?"+":""}${delta}\\n\\n<i>La réaction du personnage dépend de tes compétences, de ton niveau, de ta réputation et de son tempérament.</i>`,{parse_mode:"HTML"});
 }
