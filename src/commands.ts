@@ -180,11 +180,11 @@ export async function newsCommand(ctx:Context){
 }
 export async function helpCommand(ctx:Context){
  await long(ctx,head("📖","Guide du citoyen"),[
- "<b>👤 PERSONNAGE</b>\n/start · /menu · /profile · /top",
- "<b>💰 ARGENT & ACTIVITÉ</b>\n/bank · /daily · /work",
- "<b>🗺️ VILLE</b>\n/city · /travel quartier · /news · /missions · /intel",
- "<b>🤖 PRÉSENCES ARTIFICIELLES</b>\n/npc · /npc nom · /npc agenda",
- "<b>📊 ÉCONOMIE</b>\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
- "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE\\n\\n<i>Les contrats se renouvellent chaque jour et progressent selon tes actions.</i>"
+ "<b>👤 PERSONNAGE</b>\\n/start · /menu · /profile · /top",
+ "<b>💰 ARGENT & ACTIVITÉ</b>\\n/bank · /daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
+ "<b>🗺️ VILLE</b>\\n/city · /travel quartier · /news · /missions · /intel · /contracts",
+ "<b>🤖 PERSONNAGES</b>\\n/npc · /npc nom · /npc agenda",
+ "<b>📊 ÉCONOMIE</b>\\n/businesses · /invest ID ACTIONS · /market · /buy SYMBOLE QTÉ · /sell SYMBOLE QTÉ · /portfolio",
+ "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE\\nLes contrats se renouvellent chaque jour et progressent selon tes actions."
  ]);
 }
