@@ -4,7 +4,7 @@ const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,
 const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
 async function getPlayer(ctx:Context){
  if(!ctx.from)return null;
- const r=await pool.query<{id:string;cash:string;district_id:string|null;display_name:string}>("SELECT id,cash::text,district_id,display_name FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const r=await pool.query<{id:string;cash:string;district_id:string|null;display_name:string}>("SELECT id,cash::text,district_id,display_name,level,reputation FROM players WHERE telegram_id=$1",[ctx.from.id]);
  return r.rows[0]??null;
 }
 export async function organizationCommand(ctx:Context){
@@ -13,6 +13,7 @@ export async function organizationCommand(ctx:Context){
  const [sub,...rest]=raw.split(/\s+/);
  if(sub?.toLowerCase()!=="create"){await ctx.reply("Créer une organisation :\n/org create gang | Nom | Description\n/org create cartel | Nom | Description\n/org create mafia | Nom | Description\n/org create corporation | Nom | Description\n/org create association | Nom | Description\nCoût : 500 000 ₡.");return;}
  const parts=rest.join(" ").split("|").map(x=>x.trim()),type=parts[0]?.toLowerCase(),name=parts[1],description=parts[2];
+ if(p.level<15||p.reputation<100){await ctx.reply("La fondation d’une organisation est réservée aux citoyens confirmés : niveau 15 et 100 points de réputation minimum. Commence par gagner ta place dans la ville.");return;}
  if(!["gang","cartel","mafia","corporation","association"].includes(type??"")||!name||!description||name.length>80||description.length>400){await ctx.reply("Format : /org create gang | Nom | Description");return;}
  const c=await pool.connect();try{
   await c.query("BEGIN");
@@ -40,7 +41,7 @@ export async function foundInstitutionCommand(ctx:Context){
   await c.query("BEGIN");const lock=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
   if(!lock.rows[0]||BigInt(lock.rows[0].cash)<25000n){await c.query("ROLLBACK");await ctx.reply("Il faut 25 000 ₡ en espèces.");return;}
   const r=await c.query<{id:string}>("INSERT INTO city_institutions(name,institution_type,description,owner_player_id,district_id,capital) VALUES($1,$2,$3,$4,$5,25000) RETURNING id",[name,type,description,p.id,p.district_id]);
-  await c.query("UPDATE players SET cash=cash-5000000 WHERE id=$1",[p.id]);
+  await c.query("UPDATE players SET cash=cash-25000 WHERE id=$1",[p.id]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'institution_created',$2)",[p.id,JSON.stringify({institution_id:r.rows[0]?.id,type,name})]);
   await c.query("COMMIT");await ctx.reply("🏦 <b>INSTITUTION FONDÉE</b>\n"+esc(name)+" (#"+r.rows[0]?.id+")\nCatégorie : "+esc(type??"")+"\nCapital initial : 25 000 ₡\nPropriétaire : "+esc(p.display_name),{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[institution] create failed",e);await ctx.reply("Création impossible : nom déjà utilisé ou erreur de base de données.");}finally{c.release();}
