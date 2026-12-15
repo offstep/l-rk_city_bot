@@ -228,7 +228,7 @@ export async function helpCommand(ctx:Context){
  "<b>💰 ARGENT & ACTIVITÉ</b>\\n/daily · /work · /send @pseudo montant · /pay npc|business cible montant · /history",
  "<b>🗺️ VILLE</b>\\n/city · /travel quartier · /news · /missions · /intel · /contracts",
  "<b>🤖 PERSONNAGES & RELATIONS</b>\\n/npc · /npc Raymond · /npc Dembe · /npc agenda · /relations",
- "<b>💼 CARRIÈRE</b>\\n/career · /jobaccept ID · /biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services",
+ "<b>💼 CARRIÈRE</b>\\n/career · /career quit · /jobaccept ID · /biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services · /biz promote ID · /biz payroll ID",
  "<b>📊 ÉCONOMIE</b>\\n/businesses · /business create Nom | Secteur | Description",
  "<b>📋 CONTRATS</b>\\n/contracts · /contract claim CODE"
  ]);
