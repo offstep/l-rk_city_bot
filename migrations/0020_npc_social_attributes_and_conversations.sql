@@ -1,0 +1,26 @@
+-- Character attributes and persistent NPC encounter choices.
+ALTER TABLE players
+  ADD COLUMN IF NOT EXISTS strength INTEGER NOT NULL DEFAULT 10 CHECK (strength BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS intelligence INTEGER NOT NULL DEFAULT 10 CHECK (intelligence BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS charisma INTEGER NOT NULL DEFAULT 10 CHECK (charisma BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS discipline INTEGER NOT NULL DEFAULT 10 CHECK (discipline BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS street_smarts INTEGER NOT NULL DEFAULT 10 CHECK (street_smarts BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS endurance INTEGER NOT NULL DEFAULT 10 CHECK (endurance BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS perception INTEGER NOT NULL DEFAULT 10 CHECK (perception BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS negotiation INTEGER NOT NULL DEFAULT 10 CHECK (negotiation BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS leadership INTEGER NOT NULL DEFAULT 10 CHECK (leadership BETWEEN 1 AND 100),
+  ADD COLUMN IF NOT EXISTS dexterity INTEGER NOT NULL DEFAULT 10 CHECK (dexterity BETWEEN 1 AND 100);
+
+CREATE TABLE IF NOT EXISTS npc_conversations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  npc_id TEXT NOT NULL REFERENCES npc_characters(id) ON DELETE CASCADE,
+  encounter_text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+  action TEXT,
+  outcome TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS npc_conversations_player_open_idx
+  ON npc_conversations(player_id,created_at DESC) WHERE status='open';
