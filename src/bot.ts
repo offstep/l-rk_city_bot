@@ -22,7 +22,7 @@ bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
 bot.command("profile",profileCommand);
 bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
-bot.command("work",async ctx=>{await workCommand(ctx);await maybeCareerOffer(ctx);await maybeNpcIntervention(ctx,"work");});
+bot.command("work",async ctx=>{const completed=await workCommand(ctx);if(completed)await maybeCareerOffer(ctx);await maybeNpcIntervention(ctx,"work");});
 bot.command("career",careerCommand);
 bot.command("jobaccept",acceptJobCommand);
 bot.command("city",cityCommand);
