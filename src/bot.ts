@@ -8,6 +8,7 @@ import { organizationCommand, organizationsCommand, foundInstitutionCommand, ins
 import { businessManageCommand } from "./business_simulation.js";
 import { criminalContractCommand } from "./criminal_contracts.js";
 import { pathCommand } from "./paths.js";
+import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import {
  businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
  leaderboardCommand,menuCommand,missionsCommand,newsCommand,
@@ -29,6 +30,10 @@ bot.command("business",createBusinessCommand);
 bot.command("biz",businessManageCommand);
 bot.command("contracthit",criminalContractCommand);
 bot.command("path",pathCommand);
+bot.command("gangs",gangsCommand);
+bot.command("street",streetCommand);
+bot.command("gangoffers",gangOffersCommand);
+bot.command("gangjoin",gangJoinCommand);
 bot.command("org",organizationCommand);
 bot.command("orgs",organizationsCommand);
 bot.command("found",foundInstitutionCommand);
