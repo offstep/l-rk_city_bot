@@ -1,10 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Update } from "telegraf/types";
 import { bot } from "../src/bot.js";
+import { pool } from "../src/db.js";
 
 type VercelRequest = {
   method?: string;
-  headers: Record<string, string | string[] | undefined>;
+  headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 };
 type VercelResponse = {
@@ -20,41 +21,90 @@ function isValidSecret(received: string | undefined, expected: string): boolean 
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+function isTelegramUpdate(value: unknown): value is Update {
+  if (!value || typeof value !== "object" || !("update_id" in value)) return false;
+  const id = (value as { update_id?: unknown }).update_id;
+  return typeof id === "number" && Number.isSafeInteger(id) && id >= 0;
+}
+
+function respond(res: VercelResponse, status: number, body: string): void {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.end(body);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    res.statusCode = 405;
-    res.end("Method not allowed");
+    respond(res, 405, "Method not allowed");
     return;
   }
 
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  const receivedSecret = req.headers["x-telegram-bot-api-secret-token"];
-  const secret = Array.isArray(receivedSecret) ? receivedSecret[0] : receivedSecret;
-
-  if (!expectedSecret || !isValidSecret(secret, expectedSecret)) {
-    res.statusCode = 401;
-    res.end("Unauthorized");
+  if (!expectedSecret || expectedSecret.length < 32) {
+    console.error("[telegram] Webhook secret is missing or too short.");
+    respond(res, 503, "Webhook is not configured");
     return;
   }
 
-  const update = req.body as Update | undefined;
-  if (!update || typeof update !== "object" || !("update_id" in update)) {
+  const rawHeader = req.headers?.["x-telegram-bot-api-secret-token"];
+  const receivedSecret = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  if (!isValidSecret(receivedSecret, expectedSecret)) {
+    respond(res, 401, "Unauthorized");
+    return;
+  }
+
+  if (!isTelegramUpdate(req.body)) {
     console.warn("[telegram] Rejected malformed update.");
-    res.statusCode = 400;
-    res.end("Invalid Telegram update");
+    respond(res, 400, "Invalid Telegram update");
     return;
   }
 
-  console.info(`[telegram] Update ${update.update_id} received.`);
+  const update = req.body;
   try {
+    // Claim each Telegram update once. A failed handler releases the claim so
+    // Telegram can retry; already completed updates are acknowledged safely.
+    const claim = await pool.query(
+      `INSERT INTO telegram_updates (update_id, status)
+       VALUES ($1, 'processing')
+       ON CONFLICT (update_id) DO NOTHING
+       RETURNING update_id`,
+      [update.update_id]
+    );
+
+    if (claim.rowCount === 0) {
+      const previous = await pool.query<{ status: string }>(
+        "SELECT status FROM telegram_updates WHERE update_id = $1",
+        [update.update_id]
+      );
+      if (previous.rows[0]?.status === "processed") {
+        respond(res, 200, "Already processed");
+      } else {
+        res.setHeader("Retry-After", "2");
+        respond(res, 503, "Update is still processing");
+      }
+      return;
+    }
+
+    console.info(`[telegram] Update ${update.update_id} received.`);
     await bot.handleUpdate(update);
+
+    await pool.query(
+      "UPDATE telegram_updates SET status = 'processed', processed_at = NOW() WHERE update_id = $1",
+      [update.update_id]
+    );
     console.info(`[telegram] Update ${update.update_id} processed.`);
-    res.statusCode = 200;
-    res.end("OK");
+    respond(res, 200, "OK");
   } catch (error) {
-    console.error(`[telegram] Update ${update.update_id} failed:`, error);
-    res.statusCode = 500;
-    res.end("Webhook processing failed");
+    console.error(
+      `[telegram] Update ${update.update_id} failed:`,
+      error instanceof Error ? error.message : "Unknown processing error"
+    );
+    try {
+      await pool.query("DELETE FROM telegram_updates WHERE update_id = $1 AND status = 'processing'", [update.update_id]);
+    } catch (cleanupError) {
+      console.error("[telegram] Failed to release update claim:", cleanupError instanceof Error ? cleanupError.message : "Unknown database error");
+    }
+    respond(res, 500, "Webhook processing failed");
   }
 }
