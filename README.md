@@ -28,7 +28,7 @@ Apply SQL files in `migrations/` in numeric order before deploying code that dep
 - `0003_playable_city.sql` — city economy and player assets.
 - `0004_npc_world.sql` — persistent NPC profiles and interaction history.
 - `0005_npc_economy.sql` — NPC wealth, reputation and evolving fortunes.
-- `0006_population_and_spawn_rules.sql` — 120 named NPCs, hidden discoveries, rarity and conditional appearances.
+- `0006_population_and_spawn_rules.sql` — 120 named NPCs, hidden discoveries, rarity and conditional appearances.\n- `0007_npc_civil_identities.sql` — civil identities and aliases for the seven central characters.
 
 ## Local development
 
