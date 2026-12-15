@@ -2,6 +2,7 @@ import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention } from "./npc.js";
 import { config } from "./config.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
+import { npcRelationsCommand } from "./relationships.js";
 import {
  bankCommand,businessesCommand,cityCommand,dailyCommand,helpCommand,intelCommand,
  investCommand,leaderboardCommand,marketCommand,menuCommand,missionsCommand,newsCommand,
@@ -29,6 +30,7 @@ bot.command("missions",missionsCommand);
 bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
+bot.command("relations",npcRelationsCommand);
 bot.command("send",sendCommand);
 bot.command("pay",payCommand);
 bot.command("contracts",contractsCommand);
