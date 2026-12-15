@@ -12,8 +12,8 @@ export async function courtCommand(ctx:Context){
  const detail=(args[2]??"").toLowerCase();
  const q=await pool.query<{id:string;cash:string;reputation:number;level:number;wanted_level:number}>("SELECT id,cash::text,reputation,level,wanted_level FROM players WHERE telegram_id=$1",[ctx.from.id]);
  const p=q.rows[0];if(!p){await ctx.reply("Utilise /start pour créer ton dossier citoyen.");return;}
- const latest=await pool.query<{id:string;charge:string;status:string;plea:string|null;lawyer_hired:boolean;hearing_at:Date;verdict:string|null;fine_amount:string;sentence_minutes:number;created_at:Date}>(
-  "SELECT id,charge,status,plea,lawyer_hired,hearing_at,verdict,fine_amount::text,sentence_minutes,created_at FROM court_cases WHERE player_id=$1 ORDER BY created_at DESC LIMIT 1",[p.id]);
+ const latest=await pool.query<{id:string;police_case_id:string|null;charge:string;status:string;plea:string|null;lawyer_hired:boolean;hearing_at:Date;verdict:string|null;fine_amount:string;sentence_minutes:number;created_at:Date}>(
+  "SELECT id,police_case_id,charge,status,plea,lawyer_hired,hearing_at,verdict,fine_amount::text,sentence_minutes,created_at FROM court_cases WHERE player_id=$1 ORDER BY created_at DESC LIMIT 1",[p.id]);
  const c=latest.rows[0];
 
  if(sub==="lawyer"){
@@ -51,7 +51,7 @@ export async function courtCommand(ctx:Context){
    if(lock.rows[0]?.status!=="pending"){await client.query("ROLLBACK");await ctx.reply("Cette affaire a déjà été jugée.");return;}
    const pay=await client.query("UPDATE players SET cash=GREATEST(0,cash-$1),jailed_until=CASE WHEN $2::int>0 THEN GREATEST(COALESCE(jailed_until,NOW()),NOW())+($2::text||' minutes')::interval ELSE jailed_until END,jail_reason=CASE WHEN $2::int>0 THEN 'Peine prononcée par le tribunal fictif.' ELSE jail_reason END,wanted_level=CASE WHEN $3='acquitted' THEN GREATEST(0,wanted_level-1) ELSE wanted_level END WHERE id=$4 RETURNING id",[fine,sentence,verdict,p.id]);
    await client.query("UPDATE court_cases SET status='decided',verdict=$1,fine_amount=$2,sentence_minutes=$3,decided_at=NOW() WHERE id=$4",[verdict,fine,sentence,c.id]);
-   await client.query("UPDATE police_cases SET status='closed',closed_at=NOW() WHERE id=$1",[c.id]);
+   if(c.police_case_id)await client.query("UPDATE police_cases SET status='closed',closed_at=NOW() WHERE id=$1",[c.police_case_id]);
    await client.query("COMMIT");
   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
   await ctx.reply("🏛️ <b>TRIBUNAL DE LÜRK CITY — VERDICT</b>\n<code>"+bar+"</code>\n\nAffaire n° "+c.id+"\nAccusation : "+safe(c.charge)+"\nDéfense : "+(c.lawyer_hired?"Maître Vasseur":"Sans avocat")+"\n\n"+(convicted?"<b>COUPABLE</b>\nLe tribunal prononce une amende de "+money(fine)+" et une peine supplémentaire de "+sentence+" minutes.":"<b>NON COUPABLE</b>\nLe personnage est acquitté. Son niveau de recherche baisse d'un point.")+"\n\nTon casier a été mis à jour.",{parse_mode:"HTML"});return;
