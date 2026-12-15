@@ -32,7 +32,7 @@ bot.command("npc",npcCommand);
 bot.command("send",sendCommand);
 bot.command("pay",payCommand);
 bot.command("contracts",contractsCommand);
-bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/);if(text[1]==="claim"){await claimContractCommand(ctx);}else{await ctx.reply("Utilisation : /contract claim CODE");}});
+bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/);if(text[1]==="claim"){await claimContractCommand(ctx);}else{await ctx.reply("Utilisation : /contract claim CODE");}});
 bot.command("history",historyCommand);
 
 bot.action("menu:profile",async ctx=>{await ctx.answerCbQuery();await profileCommand(ctx);});
