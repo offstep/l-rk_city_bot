@@ -156,7 +156,7 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  }
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
- await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
+ await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),negotiation=LEAST(100,negotiation+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),leadership=LEAST(100,leadership+CASE WHEN $3='recruit' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
  await pool.query("UPDATE npc_characters SET reputation=GREATEST(0,LEAST(100,reputation+CASE WHEN $2>0 THEN 1 ELSE -1 END)) WHERE id=$1",[e.npc_id,delta]);
  await ctx.answerCbQuery("Réponse enregistrée.");
  const label=action==="talk"?"DISCUSSION":action==="recruit"?"DEMANDE DE RECRUTEMENT":"NÉGOCIATION";
