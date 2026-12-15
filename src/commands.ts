@@ -39,6 +39,19 @@ export async function startCommand(ctx:Context){
  ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,display_name=EXCLUDED.display_name,last_seen_at=NOW()`,
  [u.id,u.username??null,u.first_name.slice(0,128),u.last_name?.slice(0,128)??null,name]);
  try {
+  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const webhookUrl = "https://lurk-city.vercel.app/api/telegram";
+  if (webhookSecret && webhookSecret.length >= 32) {
+   const webhook = await ctx.telegram.getWebhookInfo();
+   if (webhook.url !== webhookUrl || (webhook.allowed_updates?.length && !webhook.allowed_updates.includes("callback_query"))) {
+    await ctx.telegram.setWebhook(webhookUrl, {
+     secret_token: webhookSecret,
+     allowed_updates: ["message", "callback_query"],
+     drop_pending_updates: false
+    });
+    console.info("[telegram] Webhook synchronized for messages and inline buttons.");
+   }
+  }
   await ctx.telegram.setMyCommands([
    {command:"menu",description:"Ouvrir le centre de contrôle"},
    {command:"profile",description:"Consulter ton dossier citoyen"},
