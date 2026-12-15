@@ -19,7 +19,9 @@ const scenes:Record<string,string[]> = {
  zeroday:["Une alerte signale une collecte de données suspecte dans une entreprise locale.","Un message prévient qu'une panne pourrait toucher un réseau du quartier industriel."],
  casscrown:["Une proposition confidentielle t'attend dans le Financial District.","Un rendez-vous discret est proposé au nom d'un investisseur que personne ne veut nommer."],
  moth:["Un colis est déposé à proximité. À l'intérieur : un message sans signature et une heure de rendez-vous.","Une silhouette te reconnaît dans la rue, incline la tête et disparaît dans la foule."],
- vincenzo:["Un inconnu te remet une carte sans nom. Au dos : « Les équilibres changent. »","Un message transmis par trois intermédiaires indique qu'un grand opérateur suit tes activités."]
+ vincenzo:["Un inconnu te remet une carte sans nom. Au dos : « Les équilibres changent. »","Un message transmis par trois intermédiaires indique qu'un grand opérateur suit tes activités."],
+ raymondreddington:["Un homme élégant t’invite à prendre un verre. Il connaît déjà ton nom, tes dettes et une affaire que tu croyais enterrée. « Tout le monde a un prix. La question est de savoir qui fixe le vôtre. »","Une enveloppe crème t’attend à ton adresse. À l’intérieur : une photographie, un numéro de compte et une invitation signée R. Reddington."],
+ dembe:["Dembe t’aborde avec calme. Il veut savoir si tu as vu Reddington et te conseille de réfléchir avant d’accepter une faveur qui semble gratuite.","Dembe te remet un message de Reddington, mais ajoute son propre avertissement : « Vous pouvez encore choisir ce que vous devenez. »"]
 };
 const genericScenes:Record<string,string[]> = {
  resident:["Un habitant du quartier t'interpelle : il a entendu parler de tes dernières activités.","Une connaissance croisée dans la rue te propose un petit service contre rémunération."],
