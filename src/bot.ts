@@ -1,6 +1,7 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention } from "./npc.js";
 import { config } from "./config.js";
+import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import {
  bankCommand,businessesCommand,cityCommand,dailyCommand,helpCommand,intelCommand,
  investCommand,leaderboardCommand,marketCommand,menuCommand,missionsCommand,newsCommand,
@@ -28,6 +29,11 @@ bot.command("missions",missionsCommand);
 bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
+bot.command("send",sendCommand);
+bot.command("pay",payCommand);
+bot.command("contracts",contractsCommand);
+bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/);if(text[1]==="claim"){await claimContractCommand(ctx);}else{await ctx.reply("Utilisation : /contract claim CODE");}});
+bot.command("history",historyCommand);
 
 bot.action("menu:profile",async ctx=>{await ctx.answerCbQuery();await profileCommand(ctx);});
 bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
@@ -39,5 +45,6 @@ bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await busines
 bot.action("menu:market",async ctx=>{await ctx.answerCbQuery();await marketCommand(ctx);});
 bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await missionsCommand(ctx);});
 bot.action("menu:intel",async ctx=>{await ctx.answerCbQuery();await intelCommand(ctx);});
+bot.action("menu:contracts",async ctx=>{await ctx.answerCbQuery();await contractsCommand(ctx);});
 
 bot.on("text",async ctx=>{await ctx.reply("Commande inconnue. Ouvre /menu ou consulte /help.");});
