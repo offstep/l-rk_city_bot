@@ -15,7 +15,8 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("🗺️ Quartiers","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
  [Markup.button.callback("⚒️ Travail","menu:work"),Markup.button.callback("🎁 Prime","menu:daily")],
  [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("👥 Population","menu:population")],
- [Markup.button.callback("🎯 Contrats","menu:contracts"),Markup.button.callback("🕵️ Intel","menu:intel")]
+ [Markup.button.callback("🎯 Contrats","menu:contracts"),Markup.button.callback("🕵️ Intel","menu:intel")],
+ [Markup.button.callback("🏴 Organisations","menu:organizations"),Markup.button.callback("🏛️ Institutions","menu:institutions")]
 ]);
 type Player = {id:string;display_name:string;cash:string;bank_balance:string;level:number;experience:string;reputation:number;energy:number;district_name:string|null};
 async function player(ctx:Context):Promise<Player|null>{
