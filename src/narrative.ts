@@ -43,7 +43,7 @@ export async function sceneCommand(ctx:Context){
  const p=r.rows[0];if(!p){await ctx.reply("Commence par /start pour entrer dans LÜRK CITY.");return;}
  const role=p.social_path==="underworld"?pick(lines.underworld):p.social_path==="high_society"?pick(lines.corporate):pick(lines.crowd);
  const rumor=pick(lines.rumors);
- const text=`<b>🌆 CHRONIQUE DE LA VILLE</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n<i>${pick(lines.time)}, ${pick(lines.weather)}.</i>\n\n${pick(lines.district)} : ${pick(lines.crowd)}.\n\n<b>À proximité</b>\n${role}\n\n<b>Conversation surprise</b>\n« ${pick(lines.replies)} »\n\n<b>Rumeur du jour</b>\nOn raconte que ${rumor}.\n\n<code>SCÈNE GÉNÉRÉE SANS IA · ${safe(p.display_name)}</code>`;
+ const text=`<b>🌆 CHRONIQUE DE LA VILLE</b>\n<code>────────────────────</code>\n\n<i>${pick(lines.time)}, ${pick(lines.weather)}.</i>\n\n${pick(lines.district)} : ${pick(lines.crowd)}.\n\n<b>À proximité</b>\n${role}\n\n<b>Conversation surprise</b>\n« ${pick(lines.replies)} »\n\n<b>Rumeur du jour</b>\nOn raconte que ${rumor}.\n\n<code>SCÈNE GÉNÉRÉE SANS IA · ${safe(p.display_name)}</code>`;
  await ctx.reply(text,{parse_mode:"HTML"});
 }
 export async function lawyerCommand(ctx:Context){
@@ -51,7 +51,7 @@ export async function lawyerCommand(ctx:Context){
  const r=await pool.query<{display_name:string;level:number}>(`SELECT display_name,level FROM players WHERE telegram_id=$1`,[ctx.from.id]);
  const p=r.rows[0];if(!p){await ctx.reply("Commence par /start.");return;}
  const topic=pick(legalTopics);
- const text=`<b>⚖️ CABINET JURIDIQUE · LÜRK CITY</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n<b>Maître Éléonore Vasseur</b>\nAvocate fictive · Droit des affaires et défense pénale\n\n« ${pick(lines.lawyers)} »\n\n<b>Dossier du jour : ${topic}</b>\n${pick(legalQuestions)}\n\n<i>${pick(lines.replies)}</i>\n\n<code>${legalDisclaimers}</code>`;
+ const text=`<b>⚖️ CABINET JURIDIQUE · LÜRK CITY</b>\n<code>────────────────────</code>\n\n<b>Maître Éléonore Vasseur</b>\nAvocate fictive · Droit des affaires et défense pénale\n\n« ${pick(lines.lawyers)} »\n\n<b>Dossier du jour : ${topic}</b>\n${pick(legalQuestions)}\n\n<i>${pick(lines.replies)}</i>\n\n<code>${legalDisclaimers}</code>`;
  await ctx.reply(text,{parse_mode:"HTML"});
 }
 export async function dialogueCommand(ctx:Context){
@@ -61,7 +61,7 @@ export async function dialogueCommand(ctx:Context){
  else if(topic.includes("journal")||topic.includes("presse")){poolLines=lines.journalists;label="RÉDACTION";}
  else if(topic.includes("entreprise")||topic.includes("patron")){poolLines=lines.corporate;label="BUREAU DE DIRECTION";}
  else if(topic.includes("rue")||topic.includes("gang")){poolLines=lines.underworld;label="CONTACT DE LA RUE";}
- await ctx.reply(`<b>💬 ${label}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n« ${pick(poolLines)} »\n\n<i>${pick(lines.witnesses)}</i>\n\n${pick(lines.replies)}`,{parse_mode:"HTML"});
+ await ctx.reply(`<b>💬 ${label}</b>\n<code>────────────────────</code>\n\n« ${pick(poolLines)} »\n\n<i>${pick(lines.witnesses)}</i>\n\n${pick(lines.replies)}`,{parse_mode:"HTML"});
 }
 export async function unknownCommandReply(ctx:Context){
  const options=["Je ne connais pas cette commande. Le standard de la ville te conseille /menu ou /help.","Cette demande n'est pas enregistrée dans le système municipal. Essaie /help.","« Mauvais numéro », répond l'opérateur. Consulte /menu pour retrouver les services disponibles.","Le message arrive au mauvais service. Ouvre /menu et choisis le bon interlocuteur."];
