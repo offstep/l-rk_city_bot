@@ -8,6 +8,8 @@ ALTER TABLE npc_characters
  ADD COLUMN IF NOT EXISTS spawn_district TEXT,
  ADD COLUMN IF NOT EXISTS rare BOOLEAN NOT NULL DEFAULT FALSE,
  ADD COLUMN IF NOT EXISTS spawn_weight INTEGER NOT NULL DEFAULT 20,
+ ADD COLUMN IF NOT EXISTS schedule_start_hour SMALLINT NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS schedule_end_hour SMALLINT NOT NULL DEFAULT 24,
  ADD COLUMN IF NOT EXISTS is_core BOOLEAN NOT NULL DEFAULT FALSE;
 UPDATE npc_characters SET is_core=TRUE, category='key_character', spawn_rule='always' WHERE id IN ('nyx','rook','miravoid','zeroday','casscrown','moth','vincenzo');
 CREATE TABLE IF NOT EXISTS npc_discoveries (
@@ -27,6 +29,6 @@ WITH seed AS (
   spawn_district text,rare boolean,spawn_weight integer
  )
 )
-INSERT INTO npc_characters(id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,spawn_district,rare,spawn_weight)
-SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,spawn_district,rare,spawn_weight FROM seed
+INSERT INTO npc_characters(id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,spawn_district,rare,spawn_weight,schedule_start_hour,schedule_end_hour)
+SELECT id,display_name,role,district_slug,temperament,biography,public_goal,secret,active_hours,activity_days,influence,category,spawn_rule,min_level,min_crime,min_wealth,spawn_district,rare,spawn_weight,substring(active_hours from '^[0-9]{2}')::smallint,substring(active_hours from '–([0-9]{2})')::smallint FROM seed
 ON CONFLICT(id) DO NOTHING;
