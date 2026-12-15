@@ -38,6 +38,30 @@ export async function startCommand(ctx:Context){
  await pool.query(`INSERT INTO players(telegram_id,username,first_name,last_name,display_name) VALUES($1,$2,$3,$4,$5)
  ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,display_name=EXCLUDED.display_name,last_seen_at=NOW()`,
  [u.id,u.username??null,u.first_name.slice(0,128),u.last_name?.slice(0,128)??null,name]);
+ try {
+  await ctx.telegram.setMyCommands([
+   {command:"menu",description:"Ouvrir le centre de contrôle"},
+   {command:"profile",description:"Consulter ton dossier citoyen"},
+   {command:"bank",description:"Gérer tes liquidités et ton épargne"},
+   {command:"daily",description:"Récupérer ta prime quotidienne"},
+   {command:"work",description:"Travailler et gagner de l'argent"},
+   {command:"city",description:"Explorer les quartiers"},
+   {command:"travel",description:"Te déplacer dans la ville"},
+   {command:"top",description:"Voir le classement des citoyens"},
+   {command:"businesses",description:"Découvrir les entreprises"},
+   {command:"invest",description:"Investir dans une entreprise"},
+   {command:"market",description:"Consulter le marché crypto"},
+   {command:"buy",description:"Acheter un actif numérique"},
+   {command:"sell",description:"Vendre un actif numérique"},
+   {command:"portfolio",description:"Consulter tes investissements"},
+   {command:"missions",description:"Voir les missions et opportunités"},
+   {command:"intel",description:"Consulter les renseignements"},
+   {command:"news",description:"Lire les actualités"},
+   {command:"help",description:"Afficher le guide du citoyen"}
+  ]);
+ } catch (error) {
+  console.warn("[telegram] Unable to sync command menu", error instanceof Error ? error.message : "unknown error");
+ }
  await ctx.reply(`<b>🏙️ BIENVENUE À LÜRK CITY</b>\n<code>${bar}</code>\n\nSalut <b>${safe(u.first_name)}</b>.\n\nUne ville vivante. Des fortunes à bâtir. Des alliances à négocier. Des secrets à découvrir.\n\n<i>La ville n'attend personne. À toi d'y laisser ta trace.</i>\n\n<code>ACCÈS AUTORISÉ • CITOYEN ENREGISTRÉ</code>`,{parse_mode:"HTML",...keyboard()});
 }
 export async function menuCommand(ctx:Context){await ctx.reply(`${head("🏙️","LÜRK CITY • Centre de contrôle")}Choisis une section pour agir dans la ville.`,{parse_mode:"HTML",...keyboard()});}
