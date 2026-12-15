@@ -152,7 +152,8 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
   outcome="Demande ajournée";delta=0;extra="« Fais tes preuves d'abord. Ici, les paroles ne valent pas grand-chose. »";
  }else{
   outcome="Recalé";delta=-2;
-  const refus=["« Tu te prends pour qui ? Je ne travaille pas avec des amateurs. »","« Bandit de bas étage. Je bosse avec des gens sérieux, pas des sous-merdes. »","« Le patron n'est pas là… et même s'il l'était, tu ne passerais pas la porte. »","Le garde te coupe la route : « Tu n'es pas attendu. Demi-tour. »"];\n   extra=refus[Math.floor(Math.random()*refus.length)]??refus[0]??"Tu n'es pas attendu. Demi-tour.";
+  const refus=["« Tu te prends pour qui ? Je ne travaille pas avec des amateurs. »","« Bandit de bas étage. Je bosse avec des gens sérieux, pas des sous-merdes. »","« Le patron n'est pas là… et même s'il l'était, tu ne passerais pas la porte. »","Le garde te coupe la route : « Tu n'es pas attendu. Demi-tour. »"];
+   extra=refus[Math.floor(Math.random()*refus.length)]??refus[0]??"Tu n'es pas attendu. Demi-tour.";
  }
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
