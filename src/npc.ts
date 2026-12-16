@@ -123,14 +123,14 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
 }
 
 
-type EncounterAction = "talk" | "recruit" | "negotiate";
+type EncounterAction = "talk" | "recruit" | "negotiate" | "intel" | "favor" | "partner" | "threaten";
 export async function npcEncounterAction(ctx:Context,action:EncounterAction,encounterId:string){
  if(!ctx.from)return;
- const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;negotiation:number;leadership:number;endurance:number;perception:number;dexterity:number;wanted_level:number;wealth:string;bank_balance:string}>(
+ const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;negotiation:number;leadership:number;endurance:number;perception:number;dexterity:number;wanted_level:number;wealth:string;bank_balance:string;trust:number;respect:number;fear:number;familiarity:number;memory_summary:string}>(
  `SELECT c.id,c.player_id,c.npc_id,c.encounter_text,c.status,n.display_name,n.role,n.temperament,n.category,n.influence,
  p.level,p.reputation,p.strength,p.intelligence,p.charisma,p.discipline,p.street_smarts,p.negotiation,p.leadership,
- p.endurance,p.perception,p.dexterity,p.wanted_level,p.cash::text wealth,p.bank_balance::text bank_balance
- FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id JOIN players p ON p.id=c.player_id
+ p.endurance,p.perception,p.dexterity,p.wanted_level,p.cash::text wealth,p.bank_balance::text bank_balance,COALESCE(r.trust,0) trust,COALESCE(r.respect,0) respect,COALESCE(r.fear,0) fear,COALESCE(r.familiarity,0) familiarity,COALESCE(r.memory_summary,'') memory_summary
+ FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id JOIN players p ON p.id=c.player_id LEFT JOIN npc_player_relationships r ON r.npc_id=n.id AND r.player_id=p.id
  WHERE c.id=$1 AND p.telegram_id=$2`,[encounterId,ctx.from.id]);
  const e=result.rows[0];
  if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
