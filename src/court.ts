@@ -78,7 +78,7 @@ export async function courtCommand(ctx:Context){
  }
  if(sub==="record"){
   const r=await pool.query<{charge:string;verdict:string|null;fine_amount:string;created_at:Date}>("SELECT charge,verdict,fine_amount::text,created_at FROM court_cases WHERE player_id=$1 AND status='decided' ORDER BY decided_at DESC LIMIT 8",[p.id]);
-  const rows=r.rows.map(x=>"• "+safe(x.charge)+" — "+(x.verdict==="guilty"?"Condamné":x.verdict==="acquitted"?"Acquitté":"Classé")+" · "+money(Number(x.fine_amount))+" · "+new Date(x.created_at).toLocaleDateString("fr-FR"));
+  const rows=r.rows.map(x=>"• "+safe(x.charge)+" — "+(x.verdict==="guilty"?"Condamné":x.verdict==="acquitted"?"Acquitté":"Classé")+" · "+money(x.fine_amount)+" · "+new Date(x.created_at).toLocaleDateString("fr-FR"));
   await ctx.reply("📁 <b>CASIER JUDICIAIRE — LÜRK CITY</b>\n<code>"+bar+"</code>\n\n"+(rows.join("\n")||"Aucune décision enregistrée."),{parse_mode:"HTML"});return;
  }
  if(!c){await ctx.reply("🏛️ <b>TRIBUNAL DE LÜRK CITY</b>\n\nAucune affaire ouverte. Une affaire est créée automatiquement après une arrestation.\n\n/court record — consulter ton casier",{parse_mode:"HTML"});return;}
