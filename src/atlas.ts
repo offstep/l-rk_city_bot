@@ -8,6 +8,27 @@ async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.q
 
 export async function atlasCommand(ctx:Context){
  const p=await player(ctx);const parts=text(ctx).split(/\s+/);const sub=(parts[1]??"").toLowerCase();
+ if(sub==="protect"&&parts[2]==="me"){
+  if(!p){await ctx.reply("Utilise /start.");return;}
+  const c=await pool.connect();try{
+   await c.query("BEGIN");
+   const locked=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
+   if(!locked.rows[0]||BigInt(locked.rows[0].cash)<30000n){await c.query("ROLLBACK");await ctx.reply("La mise en place d'une protection rapprochée ATLAS coûte 30 000 ₡.");return;}
+   const existing=await c.query<{id:string;status:string}>("SELECT id,status FROM atlas_personal_protection_contracts WHERE player_id=$1 FOR UPDATE",[p.id]);
+   if(existing.rows[0]?.status==="active"){await c.query("ROLLBACK");await ctx.reply("Tu bénéficies déjà d'une protection rapprochée ATLAS active.");return;}
+   await c.query("UPDATE players SET cash=cash-30000 WHERE id=$1",[p.id]);
+   await c.query("INSERT INTO atlas_personal_protection_contracts(player_id,monthly_fee,guards_count,status,last_billed_at) VALUES($1,15000,2,'active',NOW()) ON CONFLICT(player_id) DO UPDATE SET monthly_fee=15000,guards_count=2,status='active',last_billed_at=NOW()",[p.id]);
+   await c.query("UPDATE city_businesses SET treasury=treasury+30000 WHERE name='ATLAS Protection'");
+   await c.query("COMMIT");
+   await ctx.reply("🛡️ <b>PROTECTION RAPPROCHÉE ACTIVÉE</b>\nDeux agents ATLAS sont affectés à ta sécurité personnelle.\nMise en place : 30 000 ₡\nAbonnement : 15 000 ₡/mois\n\nTa protection influence les rencontres dangereuses et les incidents de la ville.",{parse_mode:"HTML"});
+  }catch(e){await c.query("ROLLBACK");console.error("[atlas] personal protection failed",e);await ctx.reply("Impossible d'activer la protection pour le moment.");}finally{c.release();}
+  return;
+ }
+ if(sub==="cancel"&&parts[2]==="me"){
+  if(!p){await ctx.reply("Utilise /start.");return;}
+  const r=await pool.query("UPDATE atlas_personal_protection_contracts SET status='cancelled' WHERE player_id=$1 AND status='active' RETURNING id",[p.id]);
+  await ctx.reply(r.rowCount?"Ton contrat de protection rapprochée ATLAS est résilié.":"Tu n'as pas de protection personnelle active.");return;
+ }
  if(sub==="protect"){
   if(!p){await ctx.reply("Utilise /start.");return;}
   const kind=(parts[2]??"").toLowerCase(),id=Number(parts[3]);
@@ -50,11 +71,12 @@ export async function atlasCommand(ctx:Context){
   await pool.query("UPDATE atlas_security_posts SET status='closed' WHERE contract_id=$1",[id]);
   await ctx.reply("Contrat ATLAS résilié pour "+esc((r.rows[0] as {site_name:string}).site_name)+".",{parse_mode:"HTML"});return;
  }
- const [company,posts,contracts,incidents]=await Promise.all([
+ const [company,posts,contracts,incidents,personal]=await Promise.all([
   pool.query<{id:string;treasury:string;employee_count:number;reputation:number}>("SELECT id,treasury::text,employee_count,reputation FROM city_businesses WHERE name='ATLAS Protection'"),
   pool.query<{site:string;district:string|null;guards:string;rating:number}>("SELECT location_label site, district_slug district,COUNT(*)::text guards,MAX(security_rating)::int rating FROM atlas_security_posts WHERE status='active' GROUP BY location_label,district_slug ORDER BY location_label LIMIT 20"),
   p?pool.query<{id:string;site_name:string;monthly_fee:string;status:string}>("SELECT id,site_name,monthly_fee::text,status FROM atlas_security_contracts WHERE owner_player_id=$1 ORDER BY created_at DESC LIMIT 10",[p.id]):Promise.resolve({rows:[] as {id:string;site_name:string;monthly_fee:string;status:string}[]}),
-  pool.query<{total:string;prevented:string}>("SELECT COUNT(*)::text total,COUNT(*) FILTER(WHERE outcome='prevented')::text prevented FROM atlas_security_incidents WHERE created_at>NOW()-INTERVAL '30 days'")
+  pool.query<{total:string;prevented:string}>("SELECT COUNT(*)::text total,COUNT(*) FILTER(WHERE outcome='prevented')::text prevented FROM atlas_security_incidents WHERE created_at>NOW()-INTERVAL '30 days'"),
+  p?pool.query<{status:string;monthly_fee:string;guards_count:number}>("SELECT status,monthly_fee::text,guards_count FROM atlas_personal_protection_contracts WHERE player_id=$1",[p.id]):Promise.resolve({rows:[] as {status:string;monthly_fee:string;guards_count:number}[]})
  ]);
  const a=company.rows[0];
  const sites=posts.rows.map(x=>"• <b>"+esc(x.site)+"</b> · "+esc(x.district??"Ville")+"\n"+x.guards+" agents · Niveau de protection "+x.rating+"/100");
