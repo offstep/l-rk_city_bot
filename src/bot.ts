@@ -80,7 +80,8 @@ bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
  await npcEncounterAction(ctx,action,encounterId);
 });
 bot.command("relations",npcRelationsCommand);
-bot.command("send",sendCommand);
+bot.command("transfer",sendCommand);
+bot.command("send",sendCommand); // alias historique
 bot.command("pay",payCommand);
 bot.command("contracts",contractsCommand);
 bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/);if(text[1]==="claim"){await claimContractCommand(ctx);}else{await ctx.reply("Utilisation : /contract claim CODE");}});
