@@ -1,5 +1,5 @@
 import { Telegraf } from "telegraf";
-import { npcCommand, maybeNpcIntervention, npcEncounterAction, npcQuickReply, playerStatsCommand } from "./npc.js";
+import { npcCommand, maybeNpcIntervention, npcEncounterAction, npcQuickReply, playerStatsCommand, npcRecoveryGate } from "./npc.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
@@ -31,6 +31,7 @@ bot.use(async (ctx,next)=>{
  return next();
 });
 bot.use(policeGate);
+bot.use(npcRecoveryGate);
 bot.start(startCommand);
 bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
