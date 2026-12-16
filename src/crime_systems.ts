@@ -92,7 +92,7 @@ export async function crimeCommand(ctx:Context){
    const guard=await c.query<{rating:number}>(
     "SELECT COALESCE(MAX(security_rating),0)::int rating FROM atlas_security_posts WHERE status='active' AND (location_label ILIKE '%'||$1||'%' OR ($2::boolean AND (location_label ILIKE '%bank%' OR location_label ILIKE '%banque%' OR location_label ILIKE '%exchange%')))",
     [op.target_label,bankTarget]);
-   const atlasSecurity=bankTarget?Math.round((guard.rows[0]?.rating??0)*0.35):0;
+   const atlasSecurity=Math.round((guard.rows[0]?.rating??0)*0.35);
    const score=Math.max(0,Math.min(100,Math.round(averageSkill+teamBonus+approachBonus-wantedPenalty)));
    const difficulty=42+stage.risk*11+atlasSecurity;
    const success=score>=difficulty;
