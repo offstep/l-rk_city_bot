@@ -113,14 +113,18 @@ export function buildNpcReply(profile:DialogueProfile,message:string,seed=0):Dia
  else if(score<0||hostile)answer+=" Ne prends pas mon attention pour de la sympathie.";
  const opening=pick(bank.open,baseSeed>>>10);
  const closing=pick(bank.close,baseSeed>>>15);
+ const continuity=profile.previousTopic?(profile.previousTopic===classified.topic?" Nous avions déjà abordé "+profile.previousTopic+". Je me souviens de notre dernier échange.":" Tu changes de sujet depuis notre dernière discussion sur "+profile.previousTopic+"."): "";
+ const relationshipBand=Math.max(0,Math.min(9,Math.floor((profile.affinity+100)/20)));
+ const relationshipLine=relationshipBand>=8?" Notre relation a beaucoup évolué depuis notre première rencontre.":relationshipBand<=1?" Je préfère garder une certaine distance entre nous.":"";
  const echo=clean.length>0?" J'ai bien entendu ce que tu dis au sujet de « "+clean.replace(/[<>]/g,"").slice(0,90)+" ».":"";
  const affinityDelta=classified.intent==="greeting"||classified.intent==="help"||classified.intent==="business"?1:classified.intent==="threat"?-3:classified.intent==="farewell"?0:score>=60?1:0;
- const text=opening+" "+answer+echo+" "+closing;
+ const text=opening+" "+answer+continuity+relationshipLine+echo+" "+closing;
  return {intent:classified.intent,topic:classified.topic,text,affinityDelta};
 }
 
 export function dialogueVariantCapacity():number{
  const categories=Object.keys(banks).length;
  const perCategory=banks.resident!.open.length*banks.resident!.answer.length*banks.resident!.close.length;
- return categories*perCategory;
+ // 11 intents × 10 relationship bands × 6 remembered-topic states.
+ return categories*perCategory*11*10*6;
 }
