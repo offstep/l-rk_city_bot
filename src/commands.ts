@@ -26,6 +26,8 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("⚒️ Travailler","menu:work"),Markup.button.callback("🎁 Prime quotidienne","menu:daily")],
  [Markup.button.callback("🗺️ Explorer la ville","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
  [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("🏴 Organisations","menu:organizations")],
+ [Markup.button.callback("🏦 Banque","menu:bank"),Markup.button.callback("🕶️ Banque clandestine","menu:crimebank")],
+ [Markup.button.callback("🌑 Marché noir","menu:blackmarket"),Markup.button.callback("🎯 Missions","menu:missions")],
  [Markup.button.callback("🏛️ Institutions","menu:institutions"),Markup.button.callback("👥 Population","menu:population")],
  [Markup.button.callback("🕶️ Réseaux criminels","menu:gangs"),Markup.button.callback("🎯 Missions","menu:missions")],
  [Markup.button.callback("🕵️ Renseignements","menu:intel"),Markup.button.callback("🤝 Contrats","menu:contracts")],

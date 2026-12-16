@@ -95,6 +95,9 @@ bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
 bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
 bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);});
+bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
+bot.action("menu:crimebank",async ctx=>{await ctx.answerCbQuery();await criminalBankCommand(ctx);});
+bot.action("menu:blackmarket",async ctx=>{await ctx.answerCbQuery();await blackMarketCommand(ctx);});
 
 bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await cityMissionsCommand(ctx);});
 bot.action("menu:intel",async ctx=>{await ctx.answerCbQuery();await intelCommand(ctx);});
