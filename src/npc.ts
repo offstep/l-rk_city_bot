@@ -135,34 +135,61 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const e=result.rows[0];
  if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
  if(e.status!=="open"){await ctx.answerCbQuery("Cette conversation est déjà terminée.",{show_alert:true});return;}
- const skill=action==="talk"?e.charisma+e.intelligence:action==="recruit"?e.intelligence+e.discipline+e.leadership+e.reputation:e.charisma+e.negotiation+e.street_smarts+e.reputation;
+ const skill=action==="talk"?e.charisma*0.45+e.intelligence*0.35+e.perception*0.20:
+  action==="recruit"?e.leadership*0.30+e.discipline*0.25+e.intelligence*0.25+e.reputation*0.20:
+  action==="negotiate"?e.negotiation*0.35+e.charisma*0.25+e.street_smarts*0.20+e.reputation*0.20:
+  action==="intel"?e.perception*0.40+e.intelligence*0.35+e.street_smarts*0.25:
+  action==="favor"?e.charisma*0.30+e.leadership*0.25+e.reputation*0.20+e.trust*0.25:
+  action==="partner"?e.leadership*0.30+e.negotiation*0.30+e.intelligence*0.20+e.reputation*0.20:
+  e.strength*0.35+e.discipline*0.20+e.street_smarts*0.25+e.perception*0.20;
  const indifferent=/indiff|détaché|desinteresse|désintéressé|pragmatique/.test(e.temperament.toLowerCase());
- const threshold=action==="talk"?20:action==="recruit"?35:30;
- const score=(indifferent?25:skill)+Math.min(30,e.level*2)+Math.floor(Math.random()*25);
+ const personalityPenalty=indifferent&&["talk","favor"].includes(action)?8:0;
+ const score=Math.max(0,Math.min(120,Math.round(skill+Math.min(10,e.level/2)+e.trust*0.10+e.respect*0.10+e.familiarity*0.05-e.fear*0.05-personalityPenalty)));
+ const threshold=35+Math.round(e.influence*0.25)+(action==="partner"?8:0)+(action==="threaten"?5:0);
  const isRed=e.npc_id==="raymondreddington";
- const dangerScore=(e.reputation<5?1:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(score<threshold-8?2:0)+(action==="negotiate"&&score<threshold?1:0)+(action==="recruit"&&score<threshold?1:0);
- const redDanger=isRed&&dangerScore>=2&&Math.random()<Math.min(0.82,0.12+dangerScore*0.13);
- const hostile=((e.category==="underworld"&&e.reputation<5)||/violent|agressif|hostile/.test(e.temperament.toLowerCase()))&&Math.random()<0.2;
+ const dangerScore=(e.reputation<10?1:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(score<threshold-12?2:0)+(action==="threaten"?2:0)+(e.familiarity===0?1:0);
+ const redDanger=isRed&&dangerScore>=2;
+ const hostile=(e.category==="underworld"&&e.reputation<5)||(/violent|agressif|hostile/.test(e.temperament.toLowerCase())&&score<threshold-10);
  let outcome:string;let delta=0;let extra="";let consequence:"none"|"robbed"|"tortured"|"killed"="none";
  if(redDanger){
-  const roll=Math.random();
-  if(roll<0.34){consequence="robbed";outcome="Reddington te dépouille";delta=-5;extra="Reddington repose tranquillement son verre. « Vous êtes venu négocier sans comprendre le prix de votre présence. » Tes liquidités et une partie de tes fonds disparaissent. Dembe te raccompagne jusqu'à la sortie.";}
-  else if(roll<0.76){consequence="tortured";outcome="Interrogatoire violent";delta=-8;extra="La rencontre tourne au piège. Reddington veut savoir qui t'a envoyé et ce que tu caches. Tu survis, mais tu quittes les lieux blessé et affaibli. La scène reste volontairement non graphique.";}
-  else{consequence="killed";outcome="Élimination ordonnée";delta=-12;extra="Reddington conclut que tu représentes un risque trop important. Son réseau te fait disparaître. Tu reviendras en ville après ta convalescence, mais tu auras perdu une partie de tes ressources et de tes aptitudes.";}
- }else if(hostile){
-  outcome="Refus brutal";delta=-2;extra="Deux silhouettes te barrent le passage. L'une pose la main sur son arme : « Tu as entendu. Dégage avant que ça tourne mal. »";
- }else if(score>=threshold+28){
-  if(action==="recruit"){outcome="Recrutement accepté";delta=4;extra="« Tu as du potentiel. Fais tes preuves dès aujourd'hui : je te donne ta chance. »";}
-  else if(action==="negotiate"){outcome="Négociation favorable";delta=3;extra="« Tu sais défendre tes intérêts. On peut trouver un terrain d'entente. »";}
-  else{outcome="Bonne impression";delta=3;extra="« Intéressant. Tu n'es pas aussi ordinaire que je le pensais. On va garder le contact. »";}
+  if(dangerScore>=5){consequence="killed";outcome="Élimination ordonnée";delta=-12;extra="Reddington estime que tu représentes un risque impossible à contrôler. Il met fin à la rencontre selon ses propres règles. Tu reviendras après ta convalescence, avec des pertes financières et physiques.";}
+  else if(dangerScore>=3){consequence="tortured";outcome="Interrogatoire violent";delta=-8;extra="Reddington décide de te faire parler. Tu survis à un interrogatoire brutal, mais tu quittes les lieux blessé et affaibli. La scène reste volontairement non graphique.";}
+  else{consequence="robbed";outcome="Reddington te dépouille";delta=-5;extra="Reddington repose tranquillement son verre. « Vous êtes venu négocier sans comprendre le prix de votre présence. » Tes liquidités et une partie de tes fonds disparaissent. Dembe te raccompagne jusqu'à la sortie.";}
+ }else if(hostile&&score<threshold){
+  outcome="Refus brutal";delta=-3;extra="Le personnage met fin à la rencontre. « Tu n'as pas compris à qui tu t'adresses. Cette conversation est terminée. »";
+ }else if(score>=threshold+20){
+  delta=4;
+  if(action==="recruit"){outcome="Recrutement accepté";extra="« Tu as du potentiel. Fais tes preuves dès aujourd'hui : je te donne ta chance. »";}
+  else if(action==="negotiate"){outcome="Négociation favorable";extra="« Tu sais défendre tes intérêts. On peut trouver un terrain d'entente. »";}
+  else if(action==="intel"){outcome="Information accordée";extra="« Je vais te transmettre ce que je sais. Ne révèle jamais ta source. »";}
+  else if(action==="favor"){outcome="Faveur accordée";extra="« Je vais t'aider cette fois. Souviens-toi de qui t'a ouvert cette porte. »";}
+  else if(action==="partner"){outcome="Partenariat accepté";extra="« Ton projet mérite qu'on s'y intéresse. Voyons ce que chacun peut apporter. »";}
+  else if(action==="threaten"){outcome="Rapport de force favorable";delta=1;extra="Tu imposes le respect, mais le personnage n'oubliera pas cette démonstration.";}
+  else{outcome="Bonne impression";extra="« Intéressant. Tu n'es pas aussi ordinaire que je le pensais. On va garder le contact. »";}
  }else if(score>=threshold){
-  outcome="Ouverture prudente";delta=1;extra=action==="recruit"?"« Le patron n'est pas là. Laisse ton dossier, je transmettrai. »":action==="negotiate"?"« Peut-être. Reviens avec une proposition plus sérieuse. »":"« Je t'écoute, mais ne confonds pas cette conversation avec une promesse. »";
- }else if(score>=threshold-8){
+  outcome="Ouverture prudente";delta=1;
+  extra=action==="recruit"?"« Laisse ton dossier. Je le transmettrai. »":action==="negotiate"?"« Peut-être. Reviens avec une proposition plus sérieuse. »":action==="intel"?"« J'ai entendu quelques rumeurs, mais je ne garantis rien. »":action==="favor"?"« Je peux peut-être t'aider, mais pas gratuitement. »":action==="partner"?"« Le projet est intéressant. Il me manque encore des garanties. »":action==="threaten"?"Le personnage ne cède pas, mais préfère éviter l'escalade.":"« Je t'écoute, mais ne confonds pas cette conversation avec une promesse. »";
+ }else if(score>=threshold-10){
   outcome="Demande ajournée";delta=0;extra="« Fais tes preuves d'abord. Ici, les paroles ne valent pas grand-chose. »";
  }else{
   outcome="Recalé";delta=-2;
-  const refus=["« Tu te prends pour qui ? Je ne travaille pas avec des amateurs. »","« Bandit de bas étage. Je bosse avec des gens sérieux, pas des sous-merdes. »","« Le patron n'est pas là… et même s'il l'était, tu ne passerais pas la porte. »","Le garde te coupe la route : « Tu n'es pas attendu. Demi-tour. »"];
-   extra=refus[Math.floor(Math.random()*refus.length)]??refus[0]??"Tu n'es pas attendu. Demi-tour.";
+  const refus=["« Tu te prends pour qui ? Je ne travaille pas avec des amateurs. »","« Je bosse avec des gens sérieux, pas des sous-merdes. »","« Le patron n'est pas là… et même s'il l'était, tu ne passerais pas la porte. »","Le garde te coupe la route : « Tu n'es pas attendu. Demi-tour. »"];
+  extra=refus[(e.influence+e.familiarity+e.reputation)%refus.length]??refus[0]??"Tu n'es pas attendu. Demi-tour.";
+ }
+ if(consequence==="none"&&score>=threshold&&action==="intel"){
+  const intel=await pool.query<{title:string;description:string}>("SELECT title,description FROM world_events WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY severity DESC,created_at DESC LIMIT 2");
+  if(intel.rows.length)extra+="\n\n🗞️ <b>Informations obtenues</b>\n"+intel.rows.map(x=>"• "+x.title+" — "+x.description).join("\n");
+ }
+ if(consequence==="none"&&score>=threshold&&action==="favor"){
+  const amount=BigInt(e.wealth)>BigInt(100+e.influence*20)?BigInt(100+e.influence*20):BigInt(e.wealth);
+  if(amount>0n){await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth-$1) WHERE id=$2",[amount.toString(),e.npc_id]);await pool.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[amount.toString(),e.player_id]);extra+="\n\n💵 Aide reçue : "+Number(amount).toLocaleString("fr-FR")+" ₡.";}
+ }
+ if(consequence==="none"&&score>=threshold&&action==="partner"){
+  const business=await pool.query<{id:string;name:string}>("SELECT id,name FROM city_businesses WHERE owner_player_id=$1 ORDER BY valuation DESC LIMIT 1",[e.player_id]);
+  if(business.rows[0]){
+   const amount=BigInt(e.wealth)>BigInt(1000+e.influence*50)?BigInt(1000+e.influence*50):BigInt(e.wealth);
+   if(amount>0n){await pool.query("INSERT INTO npc_business_investments(npc_id,business_id,amount,terms) VALUES($1,$2,$3,'Investissement obtenu par relation PNJ') ON CONFLICT(npc_id,business_id) DO UPDATE SET amount=npc_business_investments.amount+EXCLUDED.amount,status='active'",[e.npc_id,business.rows[0].id,amount.toString()]);await pool.query("UPDATE city_businesses SET treasury=treasury+$1 WHERE id=$2",[amount.toString(),business.rows[0].id]);await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth-$1) WHERE id=$2",[amount.toString(),e.npc_id]);extra+="\n\n🏢 Investissement de "+Number(amount).toLocaleString("fr-FR")+" ₡ dans "+business.rows[0].name+".";}
+  }else{outcome="Partenariat reporté";delta=0;extra+="\n\nTu dois posséder une entreprise pour conclure un partenariat financier.";}
  }
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
