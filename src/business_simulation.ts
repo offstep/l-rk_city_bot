@@ -1,7 +1,8 @@
 import type { Context } from "telegraf";
+import { formatInteger } from "./format.js";
 import { pool } from "./db.js";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const money=(n:string|number|bigint)=>Number(n).toLocaleString("fr-FR")+" ₡";
+const money=(n:string|number|bigint)=>formatInteger(n)+" ₡";
 const args=(ctx:Context)=>((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1);
 async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.query<{id:string;cash:string}>("SELECT id,cash::text FROM players WHERE telegram_id=$1",[ctx.from.id]);return r.rows[0]??null;}
 export async function businessManageCommand(ctx:Context){
