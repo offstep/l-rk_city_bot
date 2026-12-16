@@ -1,6 +1,8 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, npcEncounterAction, playerStatsCommand } from "./npc.js";
+import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
+import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
 import { titlesCommand } from "./titles.js";
@@ -15,9 +17,9 @@ import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import {
- businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
- leaderboardCommand,menuCommand,missionsCommand,newsCommand,
- profileCommand,startCommand,travelCommand,workCommand
+ businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
+ leaderboardCommand,menuCommand,newsCommand,
+ profileCommand,startCommand,workCommand
 } from "./commands.js";
 
 export const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN,{handlerTimeout:8_000});
@@ -33,6 +35,11 @@ bot.start(startCommand);
 bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
 bot.command("profile",profileCommand);
+bot.command("bank",bankCommand);
+bot.command("crimebank",criminalBankCommand);
+bot.command("blackmarket",blackMarketCommand);
+bot.command("missions",cityMissionsCommand);
+bot.command("mission",async ctx=>{const t=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/);if(t[1]==="claim")await claimCityMissionCommand(ctx);else await cityMissionsCommand(ctx);});
 bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
 bot.command("work",async ctx=>{const completed=await workCommand(ctx);if(completed){await maybeCareerOffer(ctx);await maybePolicePatrol(ctx);}await maybeNpcIntervention(ctx,"work");});
 bot.command("career",careerCommand);
@@ -62,7 +69,7 @@ bot.command("found",foundInstitutionCommand);
 bot.command("institutions",institutionsCommand);
 bot.command("population",populationCommand);
 bot.command("titles",titlesCommand);
-bot.command("missions",missionsCommand);
+
 bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
@@ -89,8 +96,11 @@ bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
 bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
 bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);});
+bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
+bot.action("menu:crimebank",async ctx=>{await ctx.answerCbQuery();await criminalBankCommand(ctx);});
+bot.action("menu:blackmarket",async ctx=>{await ctx.answerCbQuery();await blackMarketCommand(ctx);});
 
-bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await missionsCommand(ctx);});
+bot.action("menu:missions",async ctx=>{await ctx.answerCbQuery();await cityMissionsCommand(ctx);});
 bot.action("menu:intel",async ctx=>{await ctx.answerCbQuery();await intelCommand(ctx);});
 bot.action("menu:contracts",async ctx=>{await ctx.answerCbQuery();await contractsCommand(ctx);});
 bot.action("menu:career",async ctx=>{await ctx.answerCbQuery();await careerCommand(ctx);});
