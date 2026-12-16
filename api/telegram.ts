@@ -65,7 +65,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const claim = await pool.query(
       `INSERT INTO telegram_updates (update_id, status)
        VALUES ($1, 'processing')
-       ON CONFLICT (update_id) DO NOTHING
+       ON CONFLICT (update_id) DO UPDATE
+         SET status = 'processing', received_at = NOW(), processed_at = NULL
+         WHERE telegram_updates.status = 'processing'
+           AND telegram_updates.received_at < NOW() - INTERVAL '2 minutes'
        RETURNING update_id`,
       [update.update_id]
     );
