@@ -18,11 +18,30 @@ export async function courtCommand(ctx:Context){
 
  if(sub==="lawyer"){
   if(!c||c.status!=="pending"){await ctx.reply("⚖️ Tu n'as aucune affaire en attente. /court");return;}
-  if(c.lawyer_hired){await ctx.reply("👩‍⚖️ Maître Éléonore Vasseur est déjà inscrite à ton dossier.");return;}
   const cost=1500;
-  const r=await pool.query("UPDATE players SET cash=cash-$1 WHERE id=$2 AND cash >= $1 RETURNING id",[cost,p.id]);
-  if(!r.rowCount){await ctx.reply("Honoraires insuffisants. Il faut "+money(cost)+".");return;}
-  await pool.query("UPDATE court_cases SET lawyer_hired=TRUE WHERE id=$1 AND status='pending'",[c.id]);
+  const client=await pool.connect();
+  try{
+   await client.query("BEGIN");
+   const locked=await client.query<{status:string;lawyer_hired:boolean}>(
+    "SELECT status,lawyer_hired FROM court_cases WHERE id=$1 AND player_id=$2 FOR UPDATE",[c.id,p.id]
+   );
+   if(!locked.rows[0]||locked.rows[0].status!=="pending"){
+    await client.query("ROLLBACK");await ctx.reply("Cette affaire n'est plus en attente.");return;
+   }
+   if(locked.rows[0].lawyer_hired){
+    await client.query("ROLLBACK");await ctx.reply("👩‍⚖️ Maître Éléonore Vasseur est déjà inscrite à ton dossier.");return;
+   }
+   const debit=await client.query("UPDATE players SET cash=cash-$1 WHERE id=$2 AND cash >= $1 RETURNING id",[cost,p.id]);
+   if(!debit.rowCount){
+    await client.query("ROLLBACK");await ctx.reply("Honoraires insuffisants. Il faut "+money(cost)+".");return;
+   }
+   await client.query("UPDATE court_cases SET lawyer_hired=TRUE WHERE id=$1",[c.id]);
+   await client.query("COMMIT");
+  }catch(error){
+   await client.query("ROLLBACK");
+   console.error("[court] lawyer engagement failed",error instanceof Error?error.message:"unknown error");
+   await ctx.reply("Impossible de finaliser le mandat pour le moment.");return;
+  }finally{client.release();}
   await ctx.reply("⚖️ <b>MANDAT SIGNÉ</b>\n\nMaître Éléonore Vasseur accepte de défendre ton personnage.\nHonoraires : "+money(cost)+"\nElle préparera une défense pour l'audience fictive.",{parse_mode:"HTML"});return;
  }
  if(sub==="plead"){
