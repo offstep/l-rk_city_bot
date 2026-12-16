@@ -23,8 +23,9 @@ export async function policeEncounter(ctx:Context,playerId:string){
  const chance=Math.min(72,12+p.wanted_level*13);
  if(Math.random()*100>=chance){
   if(Math.random()<0.28){
-   await pool.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'investigation',$2,$3)",[playerId,p.wanted_level,policeNotices[Math.floor(Math.random()*policeNotices.length)]]);
-   await ctx.reply("🚔 <b>AVIS DE LA POLICE</b>\n<code>"+bar+"</code>\n"+policeNotices[Math.floor(Math.random()*policeNotices.length)]+"\n\nTon niveau de recherche reste à "+p.wanted_level+"/5. Utilise /police pour consulter ton dossier.",{parse_mode:"HTML"});
+   const notice=policeNotices[Math.floor(Math.random()*policeNotices.length)]??policeNotices[0]!;
+   await pool.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'investigation',$2,$3)",[playerId,p.wanted_level,notice]);
+   await ctx.reply("🚔 <b>AVIS DE LA POLICE</b>\n<code>"+bar+"</code>\n"+notice+"\n\nTon niveau de recherche reste à "+p.wanted_level+"/5. Utilise /police pour consulter ton dossier.",{parse_mode:"HTML"});
   }
   return false;
  }
