@@ -192,7 +192,7 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  }
  if(consequence==="none"&&score>=threshold&&action==="intel"){
   const intel=await pool.query<{title:string;description:string}>("SELECT title,description FROM world_events WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY severity DESC,created_at DESC LIMIT 2");
-  if(intel.rows.length)extra+="\n\n🗞️ <b>Informations obtenues</b>\n"+intel.rows.map(x=>"• "+x.title+" — "+x.description).join("\n");
+  if(intel.rows.length)extra+="\n\n🗞️ <b>Informations obtenues</b>\n"+intel.rows.map(x=>"• "+esc(x.title)+" — "+esc(x.description)).join("\n");
  }
  if(consequence==="none"&&score>=threshold&&action==="favor"){
   const amount=BigInt(e.wealth)>BigInt(100+e.influence*20)?BigInt(100+e.influence*20):BigInt(e.wealth);
@@ -202,7 +202,7 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
   const business=await pool.query<{id:string;name:string}>("SELECT id,name FROM city_businesses WHERE owner_player_id=$1 ORDER BY valuation DESC LIMIT 1",[e.player_id]);
   if(business.rows[0]){
    const amount=BigInt(e.wealth)>BigInt(1000+e.influence*50)?BigInt(1000+e.influence*50):BigInt(e.wealth);
-   if(amount>0n){await pool.query("INSERT INTO npc_business_investments(npc_id,business_id,amount,terms) VALUES($1,$2,$3,'Investissement obtenu par relation PNJ') ON CONFLICT(npc_id,business_id) DO UPDATE SET amount=npc_business_investments.amount+EXCLUDED.amount,status='active'",[e.npc_id,business.rows[0].id,amount.toString()]);await pool.query("UPDATE city_businesses SET treasury=treasury+$1 WHERE id=$2",[amount.toString(),business.rows[0].id]);await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth-$1) WHERE id=$2",[amount.toString(),e.npc_id]);extra+="\n\n🏢 Investissement de "+Number(amount).toLocaleString("fr-FR")+" ₡ dans "+business.rows[0].name+".";}
+   if(amount>0n){await pool.query("INSERT INTO npc_business_investments(npc_id,business_id,amount,terms) VALUES($1,$2,$3,'Investissement obtenu par relation PNJ') ON CONFLICT(npc_id,business_id) DO UPDATE SET amount=npc_business_investments.amount+EXCLUDED.amount,status='active'",[e.npc_id,business.rows[0].id,amount.toString()]);await pool.query("UPDATE city_businesses SET treasury=treasury+$1 WHERE id=$2",[amount.toString(),business.rows[0].id]);await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth-$1) WHERE id=$2",[amount.toString(),e.npc_id]);extra+="\n\n🏢 Investissement de "+Number(amount).toLocaleString("fr-FR")+" ₡ dans "+esc(business.rows[0].name)+".";}
   }else{outcome="Partenariat reporté";delta=0;extra+="\n\nTu dois posséder une entreprise pour conclure un partenariat financier.";}
  }
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
