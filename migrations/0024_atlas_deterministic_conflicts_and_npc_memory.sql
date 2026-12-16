@@ -186,3 +186,13 @@ CREATE TABLE IF NOT EXISTS world_tick_runs (
   completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   summary JSONB NOT NULL DEFAULT '{}'::jsonb
 );
+
+CREATE TABLE IF NOT EXISTS atlas_personal_protection_contracts (
+  id BIGSERIAL PRIMARY KEY,
+  player_id BIGINT NOT NULL UNIQUE REFERENCES players(id) ON DELETE CASCADE,
+  monthly_fee BIGINT NOT NULL DEFAULT 15000 CHECK(monthly_fee>0),
+  guards_count SMALLINT NOT NULL DEFAULT 2 CHECK(guards_count BETWEEN 1 AND 8),
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused','cancelled')),
+  last_billed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
