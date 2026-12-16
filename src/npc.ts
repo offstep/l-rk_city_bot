@@ -115,7 +115,7 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const rarity=n.rare?"<b>✦ RENCONTRE RARE</b>\n":"";
   const encounter=await pool.query<{id:string}>(`INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status,created_at) VALUES($1,$2,$3,'open',NOW()) RETURNING id`,[player.id,n.id,scene]);
   const encounterId=encounter.rows[0]?.id;
-  await ctx.reply(`🤖 ${rarity}<b>RENCONTRE — ${esc(n.display_name.toUpperCase())}</b>\\n\\n${esc(scene)}\\n\\n<code>/npc ${n.id}</code> · Dossier ajouté à ton répertoire\\n\\n<b>Comment réagir ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[
+  await ctx.reply(`🤖 ${rarity}<b>RENCONTRE — ${esc(n.display_name.toUpperCase())}</b>\n\n${esc(scene)}\n\n<code>/npc ${n.id}</code> · Dossier ajouté à ton répertoire\n\n<b>Comment réagir ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[
    [{text:"💬 Discuter",callback_data:`npc:talk:${encounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${encounterId}`}],
    [{text:"💰 Négocier",callback_data:`npc:negotiate:${encounterId}`}]
   ]}});
@@ -161,7 +161,7 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  await pool.query("UPDATE npc_characters SET reputation=GREATEST(0,LEAST(100,reputation+CASE WHEN $2>0 THEN 1 ELSE -1 END)) WHERE id=$1",[e.npc_id,delta]);
  await ctx.answerCbQuery("Réponse enregistrée.");
  const label=action==="talk"?"DISCUSSION":action==="recruit"?"DEMANDE DE RECRUTEMENT":"NÉGOCIATION";
- await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\\n\\n${extra}\\n\\n<b>Résultat :</b> ${esc(outcome)}\\n<b>Réputation :</b> ${delta>0?"+":""}${delta}\\n\\n<i>La réaction du personnage dépend de tes compétences, de ton niveau, de ta réputation et de son tempérament.</i>`,{parse_mode:"HTML"});
+ await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\n\n${extra}\n\n<b>Résultat :</b> ${esc(outcome)}\n<b>Réputation :</b> ${delta>0?"+":""}${delta}\n\n<i>La réaction du personnage dépend de tes compétences, de ton niveau, de ta réputation et de son tempérament.</i>`,{parse_mode:"HTML"});
 }
 
 export async function playerStatsCommand(ctx:Context){
