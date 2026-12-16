@@ -60,6 +60,15 @@ export async function businessManageCommand(ctx:Context){
    await c.query("COMMIT");await ctx.reply("🎖️ PROMOTION ACCORDÉE\n"+esc(e.employee_name)+" devient <b>"+labels[next]+"</b>.\nNouveau salaire mensuel : "+money(newSalary),{parse_mode:"HTML"});
   }catch(e){await c.query("ROLLBACK");console.error("[biz] promotion",e);await ctx.reply("Impossible d'effectuer cette promotion.");}finally{c.release();}return;
  }
+ if(op==="public"){
+  const id=Number(a[0]);if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /biz public ID");return;}
+  const r=await pool.query<{name:string;valuation:string;total_shares:string}>("SELECT name,valuation::text,total_shares::text FROM city_businesses WHERE id=$1 AND owner_player_id=$2",[id,p.id]);
+  if(!r.rows[0]){await ctx.reply("Entreprise introuvable ou tu n'en es pas propriétaire.");return;}
+  const price=BigInt(r.rows[0].valuation)>0n?BigInt(r.rows[0].valuation)/BigInt(r.rows[0].total_shares):100n;
+  await pool.query("UPDATE city_businesses SET is_public=TRUE,share_price=GREATEST(1,$1) WHERE id=$2",[price.toString(),id]);
+  await ctx.reply("📈 INTRODUCTION EN BOURSE\n"+esc(r.rows[0].name)+" est désormais cotée.\nActions émises : "+Number(r.rows[0].total_shares).toLocaleString("fr-FR")+"\nCours initial : "+money(price)+"\nLes joueurs et les investisseurs PNJ peuvent désormais acheter des parts.");
+  return;
+ }
  if(op==="invest"){
   const id=Number(a[0]),amount=/^\d+$/.test(a[1]??"")?BigInt(a[1]??"0"):0n;
   if(!Number.isSafeInteger(id)||id<1||amount<=0n){await ctx.reply("Usage : /biz invest ID montant");return;}
@@ -101,5 +110,5 @@ export async function businessManageCommand(ctx:Context){
   const r=await pool.query("INSERT INTO business_partnerships(business_a_id,business_b_id,terms,proposed_by_player_id) VALUES($1,$2,$3,$4) RETURNING id",[first,second,terms,p.id]);
   await ctx.reply("🤝 Proposition de partenariat #"+r.rows[0]?.id+" envoyée. L'autre propriétaire doit l'accepter.");return;
  }
- await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services\n/biz payroll ID\n/biz staff ID\n/biz promote ID_SALARIE\n/biz invest ID montant\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
+ await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services\n/biz payroll ID\n/biz staff ID\n/biz promote ID_SALARIE\n/biz invest ID montant\n/biz public ID\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
 }

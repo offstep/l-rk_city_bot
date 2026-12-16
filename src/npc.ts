@@ -126,9 +126,10 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
 type EncounterAction = "talk" | "recruit" | "negotiate";
 export async function npcEncounterAction(ctx:Context,action:EncounterAction,encounterId:string){
  if(!ctx.from)return;
- const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;negotiation:number;leadership:number;wealth:string}>(
+ const result=await pool.query<{id:string;player_id:string;npc_id:string;encounter_text:string;status:string;display_name:string;role:string;temperament:string;category:string;influence:number;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;negotiation:number;leadership:number;endurance:number;perception:number;dexterity:number;wanted_level:number;wealth:string;bank_balance:string}>(
  `SELECT c.id,c.player_id,c.npc_id,c.encounter_text,c.status,n.display_name,n.role,n.temperament,n.category,n.influence,
- p.level,p.reputation,p.strength,p.intelligence,p.charisma,p.discipline,p.street_smarts,p.negotiation,p.leadership,p.cash::text wealth
+ p.level,p.reputation,p.strength,p.intelligence,p.charisma,p.discipline,p.street_smarts,p.negotiation,p.leadership,
+ p.endurance,p.perception,p.dexterity,p.wanted_level,p.cash::text wealth,p.bank_balance::text bank_balance
  FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id JOIN players p ON p.id=c.player_id
  WHERE c.id=$1 AND p.telegram_id=$2`,[encounterId,ctx.from.id]);
  const e=result.rows[0];
@@ -138,9 +139,17 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const indifferent=/indiff|détaché|desinteresse|désintéressé|pragmatique/.test(e.temperament.toLowerCase());
  const threshold=action==="talk"?20:action==="recruit"?35:30;
  const score=(indifferent?25:skill)+Math.min(30,e.level*2)+Math.floor(Math.random()*25);
+ const isRed=e.npc_id==="raymondreddington";
+ const dangerScore=(e.reputation<5?1:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(score<threshold-8?2:0)+(action==="negotiate"&&score<threshold?1:0)+(action==="recruit"&&score<threshold?1:0);
+ const redDanger=isRed&&dangerScore>=2&&Math.random()<Math.min(0.82,0.12+dangerScore*0.13);
  const hostile=((e.category==="underworld"&&e.reputation<5)||/violent|agressif|hostile/.test(e.temperament.toLowerCase()))&&Math.random()<0.2;
- let outcome:string;let delta=0;let extra="";
- if(hostile){
+ let outcome:string;let delta=0;let extra="";let consequence:"none"|"robbed"|"tortured"|"killed"="none";
+ if(redDanger){
+  const roll=Math.random();
+  if(roll<0.34){consequence="robbed";outcome="Reddington te dépouille";delta=-5;extra="Reddington repose tranquillement son verre. « Vous êtes venu négocier sans comprendre le prix de votre présence. » Tes liquidités et une partie de tes fonds disparaissent. Dembe te raccompagne jusqu'à la sortie.";}
+  else if(roll<0.76){consequence="tortured";outcome="Interrogatoire violent";delta=-8;extra="La rencontre tourne au piège. Reddington veut savoir qui t'a envoyé et ce que tu caches. Tu survis, mais tu quittes les lieux blessé et affaibli. La scène reste volontairement non graphique.";}
+  else{consequence="killed";outcome="Élimination ordonnée";delta=-12;extra="Reddington conclut que tu représentes un risque trop important. Son réseau te fait disparaître. Tu reviendras en ville après ta convalescence, mais tu auras perdu une partie de tes ressources et de tes aptitudes.";}
+ }else if(hostile){
   outcome="Refus brutal";delta=-2;extra="Deux silhouettes te barrent le passage. L'une pose la main sur son arme : « Tu as entendu. Dégage avant que ça tourne mal. »";
  }else if(score>=threshold+28){
   if(action==="recruit"){outcome="Recrutement accepté";delta=4;extra="« Tu as du potentiel. Fais tes preuves dès aujourd'hui : je te donne ta chance. »";}
@@ -157,11 +166,33 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  }
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
- await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),negotiation=LEAST(100,negotiation+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),leadership=LEAST(100,leadership+CASE WHEN $3='recruit' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
+ if(consequence==="none"){
+  await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),negotiation=LEAST(100,negotiation+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),leadership=LEAST(100,leadership+CASE WHEN $3='recruit' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
+ }else{
+  const cash=BigInt(e.wealth);const bank=BigInt(e.bank_balance);
+  const cashLoss=consequence==="robbed"?cash*55n/100n:consequence==="tortured"?cash*25n/100n:cash*45n/100n;
+  const bankLoss=consequence==="robbed"?bank*30n/100n:consequence==="tortured"?bank*10n/100n:bank*20n/100n;
+  const statLoss=consequence==="tortured"?4:consequence==="killed"?2:0;
+  const enduranceLoss=consequence==="tortured"?8:consequence==="killed"?3:0;
+  const recoveryHours=consequence==="tortured"?18:consequence==="killed"?24:6;
+  await pool.query(`UPDATE players SET cash=GREATEST(0,cash-$2),bank_balance=GREATEST(0,bank_balance-$3),
+   reputation=GREATEST(0,reputation+$4),
+   strength=GREATEST(0,strength-$5),endurance=GREATEST(0,endurance-$6),
+   discipline=GREATEST(0,discipline-$5),charisma=GREATEST(0,charisma-CASE WHEN $7='tortured' THEN 2 ELSE 0 END),
+   perception=GREATEST(0,perception-CASE WHEN $7='tortured' THEN 3 WHEN $7='killed' THEN 1 ELSE 0 END),
+   dexterity=GREATEST(0,dexterity-CASE WHEN $7='tortured' THEN 2 WHEN $7='killed' THEN 1 ELSE 0 END),
+   death_count=death_count+CASE WHEN $7='killed' THEN 1 ELSE 0 END,
+   last_death_at=CASE WHEN $7='killed' THEN NOW() ELSE last_death_at END,
+   recovery_until=GREATEST(COALESCE(recovery_until,NOW()),NOW()+($8::text||' hours')::interval)
+   WHERE id=$1`,[e.player_id,cashLoss.toString(),bankLoss.toString(),delta,statLoss,enduranceLoss,consequence,recoveryHours]);
+  await pool.query("INSERT INTO npc_incidents(player_id,npc_id,incident_type,cash_lost,bank_lost,details,recovery_until) VALUES($1,$2,$3,$4,$5,$6,NOW()+($7::text||' hours')::interval)",
+   [e.player_id,e.npc_id,consequence,cashLoss.toString(),bankLoss.toString(),outcome+": "+extra,recoveryHours]);
+ }
  await pool.query("UPDATE npc_characters SET reputation=GREATEST(0,LEAST(100,reputation+CASE WHEN $2>0 THEN 1 ELSE -1 END)) WHERE id=$1",[e.npc_id,delta]);
  await ctx.answerCbQuery("Réponse enregistrée.");
  const label=action==="talk"?"DISCUSSION":action==="recruit"?"DEMANDE DE RECRUTEMENT":"NÉGOCIATION";
- await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\n\n${extra}\n\n<b>Résultat :</b> ${esc(outcome)}\n<b>Réputation :</b> ${delta>0?"+":""}${delta}\n\n<i>La réaction du personnage dépend de tes compétences, de ton niveau, de ta réputation et de son tempérament.</i>\n\n<b>Que réponds-tu ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"🗣️ Je peux faire mes preuves",callback_data:`npc:quick:${encounterId}:prove`}],[{text:"📄 Transmets-lui mon dossier",callback_data:`npc:quick:${encounterId}:file`}],[{text:"🤝 Je repasserai plus tard",callback_data:`npc:quick:${encounterId}:leave`}]]}});
+ const consequenceText=consequence==="none"?"":consequence==="robbed"?"\n\n💸 <b>Perte financière :</b> une partie de tes espèces et de ton compte bancaire a été saisie.":consequence==="tortured"?"\n\n🩹 <b>État :</b> aptitudes diminuées et convalescence de 18 heures.":"\n\n☠️ <b>Tu as été tué.</b> Retour en ville après 24 heures, avec des pertes financières et physiques.";
+ await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\n\n${extra}\n\n<b>Résultat :</b> ${esc(outcome)}\n<b>Réputation :</b> ${delta>0?"+":""}${delta}${consequenceText}\n\n<i>Les décisions et le tempérament du personnage déterminent les conséquences de la rencontre.</i>`,{parse_mode:"HTML"});
 }
 
 
@@ -193,10 +224,23 @@ export async function npcQuickReply(ctx:Context,encounterId:string,choice:"prove
  await ctx.editMessageText(`<b>🤖 SUITE DE LA CONVERSATION — ${esc(c.display_name.toUpperCase())}</b>\n\n<b>Toi :</b> « ${esc(selected.player)} »\n\n<b>${esc(c.display_name)} :</b> ${esc(selected.npc)}\n\n<b>Réputation :</b> ${selected.delta>0?"+":""}${selected.delta}\n\n<i>La conversation est enregistrée dans ton historique.</i>`,{parse_mode:"HTML"});
 }
 
+export async function npcRecoveryGate(ctx:any,next:()=>Promise<void>){
+ if(!ctx.from)return next();
+ const r=await pool.query<{recovery_until:Date|null}>("SELECT recovery_until FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const until=r.rows[0]?.recovery_until;
+ if(!until||new Date(until).getTime()<=Date.now())return next();
+ const command=ctx.message&&"text" in ctx.message?(String(ctx.message.text).trim().match(/^\/([a-z_]+)/i)?.[1]??"").toLowerCase():"";
+ if(["start","help","menu","profile","stats","police","jail","history"].includes(command))return next();
+ if(ctx.callbackQuery&&ctx.callbackQuery.data&&["menu:profile","menu:help"].includes(ctx.callbackQuery.data))return next();
+ const remaining=Math.max(1,Math.ceil((new Date(until).getTime()-Date.now())/3600000));
+ if(ctx.callbackQuery){await ctx.answerCbQuery(`Convalescence en cours : encore environ ${remaining} h.`,{show_alert:true});return;}
+ await ctx.reply(`🩹 <b>CONVALESCENCE</b>\n\nTu ne peux pas reprendre tes activités après cette rencontre. Il te reste environ <b>${remaining} h</b> de récupération.\n\n/stats — consulter l'état de ton personnage`,{parse_mode:"HTML"});
+}
+
 export async function playerStatsCommand(ctx:Context){
  if(!ctx.from)return;
- const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number}>(
-  "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number;death_count:number;recovery_until:Date|null}>(
+  "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity,death_count,recovery_until FROM players WHERE telegram_id=$1",[ctx.from.id]);
  const p=r.rows[0];if(!p){await ctx.reply("Commence par /start.");return;}
  const stats:[string,number][]=[["💪 Force",p.strength],["🧠 Intelligence",p.intelligence],["🗣️ Charisme",p.charisma],["🎯 Discipline",p.discipline],["🌃 Instinct de la rue",p.street_smarts],["🫀 Endurance",p.endurance],["👁️ Perception",p.perception],["🤝 Négociation",p.negotiation],["👑 Leadership",p.leadership],["⚡ Dextérité",p.dexterity]];
  const bar=(value:number)=>{const safe=Math.max(0,Math.min(100,Number(value)||0));const filled=Math.floor(safe/10);return "▰".repeat(filled)+"▱".repeat(10-filled);};
@@ -211,6 +255,8 @@ export async function playerStatsCommand(ctx:Context){
   "<b>APTITUDES</b>",
   lines,
   "<code>────────────────────</code>",
+  `☠️ Décès récupérables : ${p.death_count}`,
+  p.recovery_until&&new Date(p.recovery_until).getTime()>Date.now()? `🩹 Convalescence jusqu'au ${new Date(p.recovery_until).toLocaleString("fr-FR")}` : "🟢 État : apte à reprendre tes activités",
   "<i>Tes aptitudes évoluent avec tes choix et tes actions dans la ville.</i>"
  ].join("\n");
  await ctx.reply(message,{parse_mode:"HTML"});
