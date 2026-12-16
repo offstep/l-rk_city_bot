@@ -79,7 +79,7 @@ export async function crimeCommand(ctx:Context){
    const crewRows=await c.query<{player_id:string;strength:number;intelligence:number;stealth:number;endurance:number;discipline:number;street_smarts:number;perception:number;dexterity:number;leadership:number;charisma:number;negotiation:number;wanted_level:number}>(
     "SELECT p.id player_id,p.strength,p.intelligence,p.stealth,p.endurance,p.discipline,p.street_smarts,p.perception,p.dexterity,p.leadership,p.charisma,p.negotiation,p.wanted_level FROM player_crime_team_members m JOIN players p ON p.id=m.player_id WHERE m.operation_id=$1 ORDER BY m.joined_at",[id]);
    const team=crewRows.rows.length?crewRows.rows:[p];
-   const skillOf=(x:typeof p)=>{
+   const skillOf=(x:{strength:number;intelligence:number;stealth:number;endurance:number;discipline:number;street_smarts:number;perception:number;dexterity:number;leadership:number;charisma:number})=>{
     if(op.crime_type==="cyber")return x.intelligence*0.28+x.perception*0.20+x.discipline*0.18+x.dexterity*0.10+x.street_smarts*0.14+x.charisma*0.10;
     if(op.crime_type==="heist")return x.leadership*0.18+x.intelligence*0.15+x.street_smarts*0.14+x.endurance*0.14+x.perception*0.14+x.dexterity*0.10+x.strength*0.10+x.discipline*0.05;
     return x.strength*0.10+x.stealth*0.22+x.street_smarts*0.16+x.dexterity*0.16+x.perception*0.12+x.discipline*0.12+x.endurance*0.12;
@@ -101,7 +101,8 @@ export async function crimeCommand(ctx:Context){
    if(!success){
     const fine=Math.max(80,Math.floor((difficulty-score)*25+stage.risk*40));
     const crew=await c.query<{player_id:string}>("SELECT player_id FROM player_crime_team_members WHERE operation_id=$1 ORDER BY joined_at",[id]);
-    for(const member of crew.rows){await c.query("UPDATE players SET cash=GREATEST(0,cash-$1),wanted_level=LEAST(5,wanted_level+1),karma=karma-2 WHERE id=$2",[Math.floor(fine/crew.rows.length),member.player_id]);}
+    const failureMembers=crew.rows.length?crew.rows:[{player_id:p.id}];
+    for(const member of failureMembers){await c.query("UPDATE players SET cash=GREATEST(0,cash-$1),wanted_level=LEAST(5,wanted_level+1),karma=karma-2 WHERE id=$2",[Math.floor(fine/failureMembers.length),member.player_id]);}
     await c.query("UPDATE player_crime_operations SET status='failed',last_choice=$1,outcome='Échec du scénario; perte de liquidités et hausse de la pression policière.',updated_at=NOW(),completed_at=NOW() WHERE id=$2",[choice,id]);
     await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_failed',$2)",[p.id,JSON.stringify({operation_id:id,stage:op.current_stage,fine,skill_score:score,difficulty,atlas_security:atlasSecurity})]);
     await c.query("COMMIT");
