@@ -86,6 +86,6 @@ export async function runNpcWorldTick(){
   }catch(error){console.warn("[world-tick] NPC outreach could not be delivered",error instanceof Error?error.message:"unknown");}
  }
  const summary={npcs:npcActions,outreach,banking,investments,securityBills};
- await pool.query("UPDATE world_tick_runs SET completed_at=NOW(),summary=$2 WHERE tick_hour=date_trunc('hour',NOW())",[null,JSON.stringify(summary)]);
+ await pool.query("UPDATE world_tick_runs SET completed_at=NOW(),summary=$1 WHERE tick_hour=date_trunc('hour',NOW())",[JSON.stringify(summary)]);
  return {skipped:false,...summary};
 }
