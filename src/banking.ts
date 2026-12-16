@@ -19,12 +19,6 @@ export async function bankCommand(ctx:Context){
   const result=await withTx(async c=>{const r=await c.query<{cash:string;bank_balance:string}>("SELECT cash::text,bank_balance::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);const x=r.rows[0];if(!x)return "missing";if(op==="deposit"){if(BigInt(x.cash)<n)return "funds";await c.query("UPDATE players SET cash=cash-$1,bank_balance=bank_balance+$1 WHERE id=$2",[n.toString(),p.id]);}else{if(BigInt(x.bank_balance)<n)return "funds";await c.query("UPDATE players SET bank_balance=bank_balance-$1,cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);}await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,$2,$3)",[p.id,"bank_"+op,JSON.stringify({amount:n.toString()})]);return "ok";});
   await ctx.reply(result==="ok"?"✓ "+(op==="deposit"?"Dépôt":"Retrait")+" confirmé : "+money(n):result==="funds"?"Solde insuffisant.":"Compte introuvable.");return;
  }
- if(op==="transfer"){
-  const target=(a??"").replace(/^@/,""),n=b&&/^\d{1,15}$/.test(b)?BigInt(b):0n;
-  if(!target||n<=0n){await ctx.reply("Usage : /bank transfer @pseudo 500");return;}
-  const result=await withTx(async c=>{const to=await c.query<{id:string;display_name:string}>("SELECT id,display_name FROM players WHERE LOWER(username)=LOWER($1) FOR UPDATE",[target]);if(!to.rows[0])return "target";const from=await c.query<{bank_balance:string}>("SELECT bank_balance::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!from.rows[0]||BigInt(from.rows[0].bank_balance)<n)return "funds";await c.query("UPDATE players SET bank_balance=bank_balance-$1 WHERE id=$2",[n.toString(),p.id]);await c.query("UPDATE players SET bank_balance=bank_balance+$1 WHERE id=$2",[n.toString(),to.rows[0].id]);await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'bank_transfer','Virement bancaire')",[p.id,to.rows[0].id,n.toString()]);await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'bank_transfer',$2)",[p.id,JSON.stringify({recipient_id:to.rows[0].id,amount:n.toString()})]);return to.rows[0].display_name;});
-  await ctx.reply(result==="target"?"Joueur introuvable.":result==="funds"?"Solde bancaire insuffisant.":"Virement effectué vers "+esc(result as string)+" : "+money(n),{parse_mode:"HTML"});return;
- }
  if(op==="loan"){
   const n=a&&/^\d{1,12}$/.test(a)?BigInt(a):0n;
   if(n<1000n||n>100000n){await ctx.reply("Usage : /bank loan 10000 (entre 1 000 et 100 000 ₡).");return;}
@@ -37,7 +31,7 @@ export async function bankCommand(ctx:Context){
   if(result==="loan")await ctx.reply("Prêt actif introuvable.");else if(result==="funds")await ctx.reply("Espèces insuffisantes.");else await ctx.reply("Remboursement : "+money((result as {paid:bigint}).paid)+". Reste dû : "+money((result as {left:bigint}).left)+".");return;
  }
  const loans=await pool.query<{id:string;remaining:string;interest_rate:number;due_at:Date}>("SELECT id,remaining::text,interest_rate,due_at FROM city_player_loans WHERE player_id=$1 AND status='active' ORDER BY due_at",[p.id]);
- await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\nEspèces : "+money(p.cash)+"\nCompte courant : "+money(p.bank_balance)+"\n\n<b>Prêts actifs</b>\n"+(loans.rows.map(x=>"#"+x.id+" · reste "+money(x.remaining)+" · "+x.interest_rate+" % · échéance "+new Date(x.due_at).toLocaleDateString("fr-FR")).join("\n")||"Aucun prêt actif.")+"\n\n/bank deposit montant\n/bank withdraw montant\n/bank transfer @pseudo montant\n/bank loan montant (niveau 3+)\n/bank repay ID montant\n/bank — consulter les prêts",{parse_mode:"HTML"});
+ await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\nEspèces : "+money(p.cash)+"\nCompte courant : "+money(p.bank_balance)+"\n\n<b>Prêts actifs</b>\n"+(loans.rows.map(x=>"#"+x.id+" · reste "+money(x.remaining)+" · "+x.interest_rate+" % · échéance "+new Date(x.due_at).toLocaleDateString("fr-FR")).join("\n")||"Aucun prêt actif.")+"\n\n/bank deposit montant\n/bank withdraw montant\n/bank loan montant (niveau 3+)\n/bank repay ID montant\n/bank — consulter les prêts",{parse_mode:"HTML"});
 }
 
 export async function criminalBankCommand(ctx:Context){
