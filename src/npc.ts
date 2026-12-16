@@ -164,6 +164,35 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\n\n${extra}\n\n<b>Résultat :</b> ${esc(outcome)}\n<b>Réputation :</b> ${delta>0?"+":""}${delta}\n\n<i>La réaction du personnage dépend de tes compétences, de ton niveau, de ta réputation et de son tempérament.</i>\n\n<b>Que réponds-tu ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"🗣️ Je peux faire mes preuves",callback_data:`npc:quick:${encounterId}:prove`}],[{text:"📄 Transmets-lui mon dossier",callback_data:`npc:quick:${encounterId}:file`}],[{text:"🤝 Je repasserai plus tard",callback_data:`npc:quick:${encounterId}:leave`}]]}});
 }
 
+
+export async function npcQuickReply(ctx:Context,encounterId:string,choice:"prove"|"file"|"leave"){
+ if(!ctx.from)return;
+ const found=await pool.query<{id:string;player_id:string;npc_id:string;display_name:string;status:string}>(
+  `SELECT c.id,c.player_id,c.npc_id,c.status,n.display_name
+   FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id
+   JOIN players p ON p.id=c.player_id
+   WHERE c.id=$1 AND p.telegram_id=$2`,[encounterId,ctx.from.id]);
+ const c=found.rows[0];
+ if(!c){await ctx.answerCbQuery("Cette conversation n'est plus disponible.",{show_alert:true});return;}
+ if(c.status!=="closed"){await ctx.answerCbQuery("Réponds d'abord au personnage.",{show_alert:true});return;}
+ const claimed=await pool.query<{id:string}>(
+  "UPDATE npc_conversations SET outcome=COALESCE(outcome,'') || $2 WHERE id=$1 AND COALESCE(outcome,'') NOT LIKE '%[quick:%' RETURNING id",
+  [encounterId," [quick:"+choice+"]"]);
+ if(!claimed.rows[0]){await ctx.answerCbQuery("Tu as déjà répondu à ce personnage.",{show_alert:true});return;}
+ const replies={
+  prove:{player:"Je peux faire mes preuves.",npc:"« C'est ce qu'on verra. Je retiens ton nom. »",delta:1},
+  file:{player:"Transmets-lui mon dossier.",npc:"« Je le lui remettrai. Ne me fais pas regretter ce geste. »",delta:1},
+  leave:{player:"Je repasserai plus tard.",npc:"« À ta convenance. La porte n'est pas fermée. »",delta:0}
+ } as const;
+ const selected=replies[choice];
+ await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)) WHERE id=$1",[c.player_id,selected.delta]);
+ await pool.query(
+  "INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,'npc_quick_reply',$2,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",
+  [encounterId,selected.player+" "+selected.npc]);
+ await ctx.answerCbQuery("Réponse envoyée.");
+ await ctx.editMessageText(`<b>🤖 SUITE DE LA CONVERSATION — ${esc(c.display_name.toUpperCase())}</b>\n\n<b>Toi :</b> « ${esc(selected.player)} »\n\n<b>${esc(c.display_name)} :</b> ${esc(selected.npc)}\n\n<b>Réputation :</b> ${selected.delta>0?"+":""}${selected.delta}\n\n<i>La conversation est enregistrée dans ton historique.</i>`,{parse_mode:"HTML"});
+}
+
 export async function playerStatsCommand(ctx:Context){
  if(!ctx.from)return;
  const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number}>(
