@@ -155,7 +155,8 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
   const refus=["« Tu te prends pour qui ? Je ne travaille pas avec des amateurs. »","« Bandit de bas étage. Je bosse avec des gens sérieux, pas des sous-merdes. »","« Le patron n'est pas là… et même s'il l'était, tu ne passerais pas la porte. »","Le garde te coupe la route : « Tu n'es pas attendu. Demi-tour. »"];
    extra=refus[Math.floor(Math.random()*refus.length)]??refus[0]??"Tu n'es pas attendu. Demi-tour.";
  }
- await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
+ const closed=await pool.query<{id:string}>("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open' RETURNING id",[encounterId,action,outcome]);
+ if(!closed.rowCount){await ctx.answerCbQuery("Cette conversation vient déjà d'être traitée.",{show_alert:true});return;}
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
  await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),negotiation=LEAST(100,negotiation+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),leadership=LEAST(100,leadership+CASE WHEN $3='recruit' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
  await pool.query("UPDATE npc_characters SET reputation=GREATEST(0,LEAST(100,reputation+CASE WHEN $2>0 THEN 1 ELSE -1 END)) WHERE id=$1",[e.npc_id,delta]);
