@@ -76,6 +76,8 @@ export async function startCommand(ctx:Context){
    {command:"menu",description:"Ouvrir le centre de contrôle"},
    {command:"help",description:"Afficher toutes les commandes"},
    {command:"profile",description:"Consulter ton dossier citoyen"},
+   {command:"bank",description:"Consulter tes espèces et ton épargne"},
+   {command:"stats",description:"Consulter tes caractéristiques"},
    {command:"path",description:"Choisir ou consulter ton parcours"},
    {command:"daily",description:"Récupérer ta prime quotidienne"},
    {command:"work",description:"Effectuer un service rémunéré"},
