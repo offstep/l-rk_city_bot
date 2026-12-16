@@ -129,7 +129,7 @@ export async function profileCommand(ctx:Context){
  const titleNames=achievements.all.filter(([code])=>achievements.unlocked.includes(code)).map(([,emoji,name])=>emoji+" "+name);
  const totals=await pool.query<{wealth:string;crime_count:string;gang:string|null;company:string|null;followers:number;wanted:number;karma:number}>(`SELECT (p.cash+p.bank_balance)::text wealth,p.crimes_committed::text crime_count,
  (SELECT gang_name FROM player_gang_memberships WHERE player_id=p.id) gang,
- (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,p.follower_count followers
+ (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,p.follower_count followers,p.wanted_level wanted,p.karma karma
  FROM players p WHERE p.id=$1`,[p.id]);
  const s=totals.rows[0];
  await ctx.reply(`${head("🌑","Dossier personnel")}<b>💫 ${safe(p.display_name)}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${titleNames.length?"🏅 "+titleNames.join(" · "):"Aucun titre débloqué"}\n\n🌑 ${safe(p.district_name??"Central")} · ⚖️ Neutre\n⭐ Niveau ${p.level} · Rang réputation #—\n\n💰 Fortune : <b>${money(s?.wealth??p.cash)}</b>\n🚨 Wanted : ${"🔴".repeat(Math.min(5,Number(s?.wanted??0)))}${"⚫".repeat(5-Math.min(5,Number(s?.wanted??0)))}\n📋 Casier : ${s?.crime_count??"0"} crime(s)\n☯️ Karma : ${Number(s?.karma??0)>=0?"😐 +":"😈 "}${s?.karma??0}\n\n🔫 Gang : ${s?.gang?"Affilié":"Aucun"}\n🏢 Entreprise : ${s?.company?"PDG":"Aucune"}\n🎖️ Badges : 0 · 🏅 Titres : ${achievements.unlocked.length}\n🏆 Followers : ${s?.followers??0}\n\n📊 Réputation : ${p.reputation} pts\n\n<code>/titles pour voir les 29 titres</code>`,{parse_mode:"HTML"});
