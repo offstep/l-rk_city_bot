@@ -41,3 +41,24 @@ INSERT INTO underworld_hotels (slug,name,district_slug,description,access_level)
 ON CONFLICT (slug) DO UPDATE SET
  name=EXCLUDED.name, district_slug=EXCLUDED.district_slug,
  description=EXCLUDED.description, access_level=EXCLUDED.access_level;
+
+-- Precise destinations are independent points of interest, not districts.
+CREATE TABLE IF NOT EXISTS city_destinations (
+ id BIGSERIAL PRIMARY KEY,
+ slug TEXT NOT NULL UNIQUE,
+ name TEXT NOT NULL,
+ location_label TEXT NOT NULL,
+ category TEXT NOT NULL,
+ description TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO city_destinations (slug,name,location_label,category,description) VALUES
+ ('palace-kempinski','Palace Kempinski','Djibouti','Hôtel de luxe','Destination internationale de prestige : suites, salons et rencontres de haut niveau.'),
+ ('casino-monte-carlo','Casino de Monte-Carlo','Monaco','Casino','Destination emblématique pour les joueurs qui veulent bâtir une réputation dans les casinos.'),
+ ('la-mamounia','La Mamounia','Marrakech','Palace','Palace iconique, jardins et hospitalité de très grand luxe.'),
+ ('hotel-de-paris','Hôtel de Paris','Monaco','Hôtel de luxe','Adresse prestigieuse au cœur de Monaco, à deux pas du casino.'),
+ ('burj-al-arab','Burj Al Arab','Dubaï','Hôtel de luxe','Hôtel emblématique associé au luxe spectaculaire et aux séjours exclusifs.'),
+ ('hotel-martinez','Hôtel Martinez','Cannes','Hôtel de luxe','Adresse de prestige sur la Croisette, associée aux grands événements et au cinéma.')
+ON CONFLICT (slug) DO UPDATE SET
+ name=EXCLUDED.name,location_label=EXCLUDED.location_label,
+ category=EXCLUDED.category,description=EXCLUDED.description;
