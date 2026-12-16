@@ -74,11 +74,11 @@ export async function npcCommand(ctx:Context){
 }
 
 export async function maybeNpcIntervention(ctx:Context,trigger:string){
- if(!ctx.from || Math.random()>0.28)return;
+ if(!ctx.from)return;
  try{
   const player=await getPlayer(ctx);
   if(!player)return;
-  const hour=new Date().getUTCHours();
+  const hour=new Date().getUTCHours();\n  if((Number(player.id)+hour+trigger.length)%4!==0)return;
   const q=await pool.query<Npc>(
    `SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias
     FROM npc_characters n
@@ -92,15 +92,15 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
        OR (n.spawn_rule='wealth' AND ($5::bigint+$6::bigint)>=n.min_wealth)
        OR (n.spawn_rule='level' AND $7>=n.min_level)
        OR (n.spawn_rule='event' AND EXISTS(SELECT 1 FROM world_events e WHERE e.status='active' AND (e.district_id IS NULL OR e.district_id=(SELECT district_id FROM players WHERE id=$1)) AND (e.expires_at IS NULL OR e.expires_at>NOW())))
-       OR (n.spawn_rule='random' AND random()<0.14)
+       OR (n.spawn_rule='random' AND mod(abs(hashtext(n.id||CURRENT_DATE::text)::bigint),100)<14)
        OR (n.spawn_rule='action' AND $8 IN ('work','daily','travel','invest','buy','sell'))
       )
-    ORDER BY (n.spawn_weight*random()) DESC LIMIT 1`,
+    ORDER BY n.spawn_weight DESC,n.influence DESC,n.id LIMIT 1`,
    [player.id,hour,player.district_slug,player.crime_level,player.cash,player.bank_balance,player.level,trigger]
   );
   const n=q.rows[0];if(!n)return;
   const options=scenes[n.id]??genericScenes[n.category]??["Un habitant du quartier remarque ta présence et cherche à entrer en contact."];
-  const scene=options[Math.floor(Math.random()*options.length)]??"Un contact local cherche à entrer en relation avec toi.";
+  const scene=options[(Number(player.id)+hour+trigger.length)%options.length]??"Un contact local cherche à entrer en relation avec toi.";
   const result=Math.random()<0.52?1:-1;
   const wealthDelta=result*(50+Math.floor(Math.random()*451));
   const influenceDelta=result*(1+Math.floor(Math.random()*3));
@@ -109,6 +109,8 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const district=await pool.query<{id:string}>("SELECT id FROM districts WHERE slug=$1",[districtSlug]);
   await pool.query("INSERT INTO npc_discoveries(player_id,npc_id,discovery_reason) VALUES($1,$2,$3) ON CONFLICT(player_id,npc_id) DO NOTHING",[player.id,n.id,"condition:"+n.spawn_rule]);
   await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) VALUES($1,$2,$3,$4,$5)",[n.id,player.id,trigger,scene,n.district_slug]);
+  await pool.query("INSERT INTO npc_player_relationships(npc_id,player_id,trust,respect,fear,familiarity,last_interaction_at,memory_summary) VALUES($1,$2,$3,$3,0,1,NOW(),$4) ON CONFLICT(npc_id,player_id) DO UPDATE SET trust=LEAST(100,GREATEST(-100,npc_player_relationships.trust+EXCLUDED.trust)),respect=LEAST(100,GREATEST(-100,npc_player_relationships.respect+EXCLUDED.respect)),familiarity=LEAST(100,npc_player_relationships.familiarity+1),last_interaction_at=NOW(),memory_summary=LEFT(CONCAT_WS(' | ',NULLIF(npc_player_relationships.memory_summary,''),EXCLUDED.memory_summary),500),updated_at=NOW()",
+   [n.id,player.id,result>0?2:-2,trigger+" : "+scene]);
   await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_intervention',$2)",[player.id,JSON.stringify({npc_id:n.id,trigger,spawn_rule:n.spawn_rule})]);
   await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth+$2),influence=LEAST(100,GREATEST(0,influence+$3)),reputation=LEAST(100,GREATEST(0,reputation+$3)),last_action_at=NOW() WHERE id=$1",[n.id,wealthDelta,influenceDelta]);
   await updateNpcRelationships(n.id,influenceDelta);
