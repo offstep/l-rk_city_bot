@@ -76,6 +76,9 @@ export async function startCommand(ctx:Context){
    {command:"menu",description:"Ouvrir le centre de contrôle"},
    {command:"help",description:"Afficher toutes les commandes"},
    {command:"profile",description:"Consulter ton dossier citoyen"},
+   {command:"talk",description:"Discuter librement avec un personnage"},
+   {command:"whisper",description:"Envoyer un message privé à un joueur"},
+   {command:"inbox",description:"Lire tes messages privés"},
    {command:"bank",description:"Consulter tes espèces et ton épargne"},
    {command:"stats",description:"Consulter tes caractéristiques"},
    {command:"path",description:"Choisir ou consulter ton parcours"},
@@ -153,7 +156,10 @@ export async function bankCommand(ctx:Context){
    await action(c,p.id,op,{amount:n.toString()});return "ok";});
   await ctx.reply(r==="ok"?`<b>🏦 Opération confirmée</b>\n${op==="deposit"?"Dépôt":"Retrait"} de <b>${money(n)}</b> effectué.`:r==="funds"?"Solde insuffisant.":"Profil introuvable.",{parse_mode:"HTML"});return;
  }
- await ctx.reply(`${head("🏦","Banque centrale")}💵 Espèces : <b>${money(p.cash)}</b>\n🏦 Épargne : <b>${money(p.bank_balance)}</b>\n\n<code>/bank deposit 500</code> — déposer\n<code>/bank withdraw 500</code> — retirer`,{parse_mode:"HTML"});
+ await ctx.reply(`${head("🏦","Banque centrale")}💵 Espèces : <b>${money(p.cash)}</b>\n🏦 Épargne : <b>${money(p.bank_balance)}</b>\n\n<code>/talk Nom du PNJ | ton message</code> — discuter avec un PNJ
+<code>/whisper @pseudo | ton message</code> — écrire à un joueur
+<code>/inbox</code> — lire tes messages privés
+<code>/bank deposit 500</code> — déposer\n<code>/bank withdraw 500</code> — retirer`,{parse_mode:"HTML"});
 }
 export async function dailyCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;

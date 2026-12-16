@@ -2,6 +2,7 @@ import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, npcEncounterAction, playerStatsCommand } from "./npc.js";
 import { config } from "./config.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
+import { talkCommand, whisperCommand, inboxCommand } from "./conversations.js";
 import { npcRelationsCommand } from "./relationships.js";
 import { titlesCommand } from "./titles.js";
 import { organizationCommand, organizationsCommand, foundInstitutionCommand, institutionsCommand } from "./organizations.js";
@@ -74,6 +75,9 @@ bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
  await npcEncounterAction(ctx,action,encounterId);
 });
 bot.command("relations",npcRelationsCommand);
+bot.command("talk",talkCommand);
+bot.command("whisper",whisperCommand);
+bot.command("inbox",inboxCommand);
 bot.command("send",sendCommand);
 bot.command("pay",payCommand);
 bot.command("contracts",contractsCommand);
