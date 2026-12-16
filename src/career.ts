@@ -106,9 +106,11 @@ export async function acceptJobCommand(ctx:Context){
   await c.query("UPDATE business_openings SET filled_slots=filled_slots+1,status=CASE WHEN filled_slots+1>=slots THEN 'filled' ELSE status END WHERE id=$1",[offer.opening_id]);
   await c.query("UPDATE city_businesses SET employee_count=employee_count+1,monthly_expenses=monthly_expenses+$1 WHERE id=$2",[offer.salary,offer.business_id]);
   await c.query("UPDATE business_job_offers SET status='accepted' WHERE id=$1",[id]);
-  await c.query("UPDATE business_job_offers SET status='expired' WHERE opening_id=$1 AND status='pending'",[offer.opening_id]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'career_hired',$2)",[p.id,JSON.stringify({business_id:offer.business_id,opening_id:offer.opening_id,offer_id:id})]);
   await c.query("COMMIT");
+  // Expire sibling offers after releasing the opening lock to avoid lock-order deadlocks.
+  try{await pool.query("UPDATE business_job_offers SET status='expired' WHERE opening_id=$1 AND status='pending'",[offer.opening_id]);}
+  catch(cleanupError){console.warn("[career] stale sibling offers cleanup failed",cleanupError instanceof Error?cleanupError.message:"unknown error");}
   await ctx.reply("<b>🤝 CONTRAT DE TRAVAIL ACCEPTÉ</b>\n\nTu rejoins <b>"+esc(offer.business_name)+"</b> comme "+esc(offer.role_title)+".\nRang initial : <b>Stagiaire</b>\nSalaire mensuel prévu : <b>"+money(offer.salary)+"</b>\n\nTes responsabilités augmenteront avec tes services et les promotions accordées par ton employeur.",{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[career] accept job failed",e);await ctx.reply("Impossible de finaliser ce recrutement.");}finally{c.release();}
 }
