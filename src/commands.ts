@@ -127,12 +127,19 @@ export async function profileCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;
  const achievements=await refreshTitles(p.id);
  const titleNames=achievements.all.filter(([code])=>achievements.unlocked.includes(code)).map(([,emoji,name])=>emoji+" "+name);
- const totals=await pool.query<{wealth:string;crime_count:string;gang:string|null;company:string|null;followers:number;wanted:number;karma:number}>(`SELECT (p.cash+p.bank_balance)::text wealth,p.crimes_committed::text crime_count,
- (SELECT gang_name FROM player_gang_memberships WHERE player_id=p.id) gang,
- (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,p.follower_count followers,p.wanted_level wanted,p.karma karma
+ const totals=await pool.query<{wealth:string;crime_count:string;gang:string|null;company:string|null;employer:string|null;job_title:string|null;followers:number;wanted:number;karma:number;alignment:string;badges:number;reputation_rank:number}>(`SELECT (p.cash+p.bank_balance)::text wealth,p.crimes_committed::text crime_count,
+ COALESCE(
+  (SELECT g.name FROM player_npc_gangs m JOIN npc_gangs g ON g.id=m.gang_id WHERE m.player_id=p.id LIMIT 1),
+  (SELECT gang_name FROM player_gang_memberships WHERE player_id=p.id LIMIT 1)
+ ) gang,
+ (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,
+ (SELECT b.name FROM business_employees e JOIN city_businesses b ON b.id=e.business_id WHERE e.player_id=p.id AND e.status='active' ORDER BY e.hired_at DESC LIMIT 1) employer,
+ (SELECT job_title FROM business_employees WHERE player_id=p.id AND status='active' ORDER BY hired_at DESC LIMIT 1) job_title,
+ p.follower_count followers,p.wanted_level wanted,p.karma karma,p.alignment,p.badge_count badges,
+ (SELECT (COUNT(*)+1)::int FROM players ranked WHERE ranked.reputation>p.reputation) reputation_rank
  FROM players p WHERE p.id=$1`,[p.id]);
  const s=totals.rows[0];
- await ctx.reply(`${head("🌑","Dossier personnel")}<b>💫 ${safe(p.display_name)}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${titleNames.length?"🏅 "+titleNames.join(" · "):"Aucun titre débloqué"}\n\n🌑 ${safe(p.district_name??"Central")} · ⚖️ Neutre\n⭐ Niveau ${p.level} · Rang réputation #—\n\n💰 Fortune : <b>${money(s?.wealth??p.cash)}</b>\n🚨 Wanted : ${"🔴".repeat(Math.min(5,Number(s?.wanted??0)))}${"⚫".repeat(5-Math.min(5,Number(s?.wanted??0)))}\n📋 Casier : ${s?.crime_count??"0"} crime(s)\n☯️ Karma : ${Number(s?.karma??0)>=0?"😐 +":"😈 "}${s?.karma??0}\n\n🔫 Gang : ${s?.gang?"Affilié":"Aucun"}\n🏢 Entreprise : ${s?.company?"PDG":"Aucune"}\n🎖️ Badges : 0 · 🏅 Titres : ${achievements.unlocked.length}\n🏆 Followers : ${s?.followers??0}\n\n📊 Réputation : ${p.reputation} pts\n\n<code>/titles pour voir les 29 titres</code>`,{parse_mode:"HTML"});
+ await ctx.reply(`${head("🌑","Dossier personnel")}<b>💫 ${safe(p.display_name)}</b>\n<code>━━━━━━━━━━━━━━━━━━━━</code>\n\n${titleNames.length?"🏅 "+titleNames.join(" · "):"Aucun titre débloqué"}\n\n🌑 ${safe(p.district_name??"Central")} · ⚖️ ${({neutral:"Neutre",corporate:"Corporate",high_society:"Haute société",underworld:"Underworld"} as Record<string,string>)[s?.alignment??"neutral"]??"Neutre"}\n⭐ Niveau ${p.level} · Rang réputation #${s?.reputation_rank??"—"}\n\n💰 Fortune : <b>${money(s?.wealth??p.cash)}</b>\n🚨 Wanted : ${"🔴".repeat(Math.min(5,Number(s?.wanted??0)))}${"⚫".repeat(5-Math.min(5,Number(s?.wanted??0)))}\n📋 Casier : ${s?.crime_count??"0"} crime(s)\n☯️ Karma : ${Number(s?.karma??0)>=0?"😐 +":"😈 "}${s?.karma??0}\n\n🔫 Gang : ${s?.gang?safe(s.gang):"Aucun"}\n🏢 Entreprise : ${s?.company?"Propriétaire · "+safe(s.company):s?.job_title?safe(s.job_title)+" · "+safe(s.employer??"Entreprise inconnue"):"Aucune"}\n🎖️ Badges : ${s?.badges??0} · 🏅 Titres : ${achievements.unlocked.length}\n🏆 Followers : ${s?.followers??0}\n\n📊 Réputation : ${p.reputation} pts\n\n<code>/titles pour voir les 29 titres</code>`,{parse_mode:"HTML"});
 }
 export async function bankCommand(ctx:Context){
  const p=await requirePlayer(ctx);if(!p)return;const [op,raw]=args(ctx);
