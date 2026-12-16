@@ -35,7 +35,7 @@ const titles = [
 
 export async function refreshTitles(playerId:string) {
  const q=await pool.query(`SELECT p.*, (SELECT COUNT(*)::int FROM city_businesses b WHERE b.owner_player_id=p.id) AS owned_businesses,
- (SELECT COUNT(*)::int FROM player_gang_memberships g WHERE g.player_id=p.id) + (SELECT COUNT(*)::int FROM organization_members om JOIN player_organizations o ON o.id=om.organization_id WHERE om.player_id=p.id AND o.organization_type='gang') AS gang_memberships,
+ (SELECT COUNT(*)::int FROM player_gang_memberships g WHERE g.player_id=p.id) + (SELECT COUNT(*)::int FROM player_npc_gangs ng WHERE ng.player_id=p.id) + (SELECT COUNT(*)::int FROM organization_members om JOIN player_organizations o ON o.id=om.organization_id WHERE om.player_id=p.id AND o.organization_type IN ('gang','mafia','cartel')) AS gang_memberships,
  (SELECT COUNT(*)::int FROM player_properties h WHERE h.player_id=p.id) AS properties,
  (SELECT COUNT(*)::int FROM player_badges b WHERE b.player_id=p.id) AS badges,
  (SELECT COUNT(*)::int FROM player_posts n WHERE n.player_id=p.id) AS posts
