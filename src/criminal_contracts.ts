@@ -1,7 +1,8 @@
 import type { Context } from "telegraf";
+import { formatInteger } from "./format.js";
 import { pool } from "./db.js";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const money=(n:string|number|bigint)=>Number(n).toLocaleString("fr-FR")+" ₡";
+const money=(n:string|number|bigint)=>formatInteger(n)+" ₡";
 async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.query<{id:string;social_path:string}>("SELECT id,social_path FROM players WHERE telegram_id=$1",[ctx.from.id]);return r.rows[0]??null;}
 export async function criminalContractCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
