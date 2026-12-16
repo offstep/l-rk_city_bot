@@ -78,7 +78,8 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
  try{
   const player=await getPlayer(ctx);
   if(!player)return;
-  const hour=new Date().getUTCHours();\n  if((Number(player.id)+hour+trigger.length)%4!==0)return;
+  const hour=new Date().getUTCHours();
+  if((Number(player.id)+hour+trigger.length)%4!==0)return;
   const q=await pool.query<Npc>(
    `SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias
     FROM npc_characters n
@@ -101,9 +102,9 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const n=q.rows[0];if(!n)return;
   const options=scenes[n.id]??genericScenes[n.category]??["Un habitant du quartier remarque ta présence et cherche à entrer en contact."];
   const scene=options[(Number(player.id)+hour+trigger.length)%options.length]??"Un contact local cherche à entrer en relation avec toi.";
-  const result=Math.random()<0.52?1:-1;
-  const wealthDelta=result*(50+Math.floor(Math.random()*451));
-  const influenceDelta=result*(1+Math.floor(Math.random()*3));
+  const result=n.category==="authority"?(player.crime_level>0?-1:1):n.category==="underworld"?(player.crime_level>0?1:-1):(["work","daily","travel"].includes(trigger)?1:-1);
+  const wealthDelta=result*(50+Math.floor(n.influence*4));
+  const influenceDelta=result*(1+Math.floor(n.influence/40));
   const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central","oldtown":"oldtown"};
   const districtSlug:string=districtMap[n.district_slug] || "central";
   const district=await pool.query<{id:string}>("SELECT id FROM districts WHERE slug=$1",[districtSlug]);
