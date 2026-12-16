@@ -20,7 +20,7 @@ const stories:Record<string,{story:string;advice:string}>={
 };
 const curated=Object.keys(stories);
 export async function cityCommand(ctx:Context){
- const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/).slice(1).join(" ").toLowerCase();
+ const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1).join(" ").toLowerCase();
  if(raw.includes("casino")||raw.includes("casinos")||raw.includes("joueur")){
   await ctx.reply("🎰 <b>Conseil de carrière : Monaco</b>\n\nTu veux exceller dans les casinos ? Monaco est le meilleur district pour bâtir une réputation de joueur, découvrir les établissements de jeu et rencontrer les grands habitués.\n\n<i>Le prestige ouvre les portes, mais seule la maîtrise te fera durer.</i>",{parse_mode:"HTML"});return;
  }
@@ -36,7 +36,7 @@ export async function cityCommand(ctx:Context){
 export async function travelCommand(ctx:Context){
  if(!ctx.from)return;const p=await pool.query<{id:string;cash:string;district_id:string|null}>("SELECT id,cash::text,district_id FROM players WHERE telegram_id=$1",[ctx.from.id]);const player=p.rows[0];
  if(!player){await ctx.reply("Ton personnage n'existe pas encore. Utilise /start.");return;}
- const slug=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/)[1]?.toLowerCase();
+ const slug=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/)[1]?.toLowerCase();
  if(!slug){await ctx.reply("Usage : /travel cocody\nDistricts : "+curated.join(" · "));return;}
  const d=await pool.query<{id:string;name:string;slug:string}>("SELECT id,name,slug FROM districts WHERE slug=$1 AND slug=ANY($2::text[]) LIMIT 1",[slug,curated]);
  if(!d.rows[0]){await ctx.reply("District introuvable. Consulte /city pour la carte.");return;}
