@@ -63,6 +63,18 @@ export async function runNpcWorldTick(){
    await pool.query("UPDATE atlas_security_posts SET status='suspended' WHERE contract_id=$1",[c.id]);
   }
  }
+ const personalContracts=await pool.query<{id:string;player_id:string;monthly_fee:string}>("SELECT id,player_id,monthly_fee::text FROM atlas_personal_protection_contracts WHERE status='active' AND last_billed_at<=NOW()-INTERVAL '30 days' ORDER BY id");
+ let personalBills=0;
+ for(const contract of personalContracts.rows){
+  const paid=await pool.query("UPDATE players SET bank_balance=bank_balance-$1 WHERE id=$2 AND bank_balance>=$1 RETURNING id",[contract.monthly_fee,contract.player_id]);
+  if(paid.rowCount){
+   await pool.query("UPDATE atlas_personal_protection_contracts SET last_billed_at=NOW() WHERE id=$1",[contract.id]);
+   await pool.query("UPDATE city_businesses SET treasury=treasury+$1 WHERE name='ATLAS Protection'",[contract.monthly_fee]);
+   personalBills++;
+  }else{
+   await pool.query("UPDATE atlas_personal_protection_contracts SET status='paused' WHERE id=$1",[contract.id]);
+  }
+ }
  // One context-aware outreach per active player per day. The NPC chosen depends on the player's social path and recent actions.
  const activePlayers=await pool.query<{id:string;telegram_id:string;display_name:string;social_path:string;username:string|null}>(
   "SELECT p.id,p.telegram_id::text,p.display_name,p.social_path,p.username FROM players p WHERE p.last_seen_at>NOW()-INTERVAL '48 hours' AND EXISTS(SELECT 1 FROM player_actions a WHERE a.player_id=p.id AND a.created_at>NOW()-INTERVAL '24 hours') AND NOT EXISTS(SELECT 1 FROM npc_player_outreach o WHERE o.player_id=p.id AND o.sent_day=CURRENT_DATE) ORDER BY p.last_seen_at DESC,p.id LIMIT 20");
@@ -87,7 +99,7 @@ export async function runNpcWorldTick(){
    outreach++;
   }catch(error){console.warn("[world-tick] NPC outreach could not be delivered",error instanceof Error?error.message:"unknown");}
  }
- const summary={npcs:npcActions,outreach,banking,investments,securityBills};
+ const summary={npcs:npcActions,outreach,banking,investments,securityBills,personalBills};
  await pool.query("UPDATE world_tick_runs SET completed_at=NOW(),summary=$1 WHERE tick_hour=$2",[JSON.stringify(summary),tickHour]);
  return {skipped:false,...summary};
 }
