@@ -224,10 +224,23 @@ export async function npcQuickReply(ctx:Context,encounterId:string,choice:"prove
  await ctx.editMessageText(`<b>🤖 SUITE DE LA CONVERSATION — ${esc(c.display_name.toUpperCase())}</b>\n\n<b>Toi :</b> « ${esc(selected.player)} »\n\n<b>${esc(c.display_name)} :</b> ${esc(selected.npc)}\n\n<b>Réputation :</b> ${selected.delta>0?"+":""}${selected.delta}\n\n<i>La conversation est enregistrée dans ton historique.</i>`,{parse_mode:"HTML"});
 }
 
+export async function npcRecoveryGate(ctx:any,next:()=>Promise<void>){
+ if(!ctx.from)return next();
+ const r=await pool.query<{recovery_until:Date|null}>("SELECT recovery_until FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const until=r.rows[0]?.recovery_until;
+ if(!until||new Date(until).getTime()<=Date.now())return next();
+ const command=ctx.message&&"text" in ctx.message?(String(ctx.message.text).trim().match(/^\/([a-z_]+)/i)?.[1]??"").toLowerCase():"";
+ if(["start","help","menu","profile","stats","police","jail","history"].includes(command))return next();
+ if(ctx.callbackQuery&&ctx.callbackQuery.data&&["menu:profile","menu:help"].includes(ctx.callbackQuery.data))return next();
+ const remaining=Math.max(1,Math.ceil((new Date(until).getTime()-Date.now())/3600000));
+ if(ctx.callbackQuery){await ctx.answerCbQuery(`Convalescence en cours : encore environ ${remaining} h.`,{show_alert:true});return;}
+ await ctx.reply(`🩹 <b>CONVALESCENCE</b>\n\nTu ne peux pas reprendre tes activités après cette rencontre. Il te reste environ <b>${remaining} h</b> de récupération.\n\n/stats — consulter l'état de ton personnage`,{parse_mode:"HTML"});
+}
+
 export async function playerStatsCommand(ctx:Context){
  if(!ctx.from)return;
- const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number}>(
-  "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const r=await pool.query<{display_name:string;level:number;reputation:number;strength:number;intelligence:number;charisma:number;discipline:number;street_smarts:number;endurance:number;perception:number;negotiation:number;leadership:number;dexterity:number;death_count:number;recovery_until:Date|null}>(
+  "SELECT display_name,level,reputation,strength,intelligence,charisma,discipline,street_smarts,endurance,perception,negotiation,leadership,dexterity,death_count,recovery_until FROM players WHERE telegram_id=$1",[ctx.from.id]);
  const p=r.rows[0];if(!p){await ctx.reply("Commence par /start.");return;}
  const stats:[string,number][]=[["💪 Force",p.strength],["🧠 Intelligence",p.intelligence],["🗣️ Charisme",p.charisma],["🎯 Discipline",p.discipline],["🌃 Instinct de la rue",p.street_smarts],["🫀 Endurance",p.endurance],["👁️ Perception",p.perception],["🤝 Négociation",p.negotiation],["👑 Leadership",p.leadership],["⚡ Dextérité",p.dexterity]];
  const bar=(value:number)=>{const safe=Math.max(0,Math.min(100,Number(value)||0));const filled=Math.floor(safe/10);return "▰".repeat(filled)+"▱".repeat(10-filled);};
@@ -242,6 +255,8 @@ export async function playerStatsCommand(ctx:Context){
   "<b>APTITUDES</b>",
   lines,
   "<code>────────────────────</code>",
+  `☠️ Décès récupérables : ${p.death_count}`,
+  p.recovery_until&&new Date(p.recovery_until).getTime()>Date.now()? `🩹 Convalescence jusqu'au ${new Date(p.recovery_until).toLocaleString("fr-FR")}` : "🟢 État : apte à reprendre tes activités",
   "<i>Tes aptitudes évoluent avec tes choix et tes actions dans la ville.</i>"
  ].join("\n");
  await ctx.reply(message,{parse_mode:"HTML"});
