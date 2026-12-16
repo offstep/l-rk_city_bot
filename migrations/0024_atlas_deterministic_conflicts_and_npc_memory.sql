@@ -139,7 +139,7 @@ LEFT JOIN districts d ON d.id=i.district_id
 CROSS JOIN (VALUES
  ('atlas-chief-guard',92),('atlas-guard-01',88),('atlas-guard-02',84),('atlas-guard-03',86)
 ) AS g(npc_id,rating)
-WHERE i.status='active' AND i.institution_type IN ('bank','exchange','hospital','university')
+WHERE i.status='active'
 ON CONFLICT(site_kind,site_id,guard_npc_id) DO NOTHING;
 
 INSERT INTO atlas_security_posts(site_kind,site_id,location_label,district_slug,guard_npc_id,security_rating,shift_name)
