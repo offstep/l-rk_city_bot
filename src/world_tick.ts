@@ -75,6 +75,7 @@ export async function runNpcWorldTick(){
   const conversation=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status) VALUES($1,$2,$3,'open') RETURNING id",[p.id,n.id,message]);
   const conversationId=conversation.rows[0]?.id;if(!conversationId)continue;
   await pool.query("INSERT INTO npc_player_outreach(npc_id,player_id,conversation_id,message) VALUES($1,$2,$3,$4)",[n.id,p.id,conversationId,message]);
+  await pool.query("INSERT INTO npc_discoveries(player_id,npc_id,discovery_reason) VALUES($1,$2,'npc_outreach') ON CONFLICT(player_id,npc_id) DO NOTHING",[p.id,n.id]);
   await pool.query("INSERT INTO npc_player_relationships(npc_id,player_id,familiarity,last_interaction_at) VALUES($1,$2,1,NOW()) ON CONFLICT(npc_id,player_id) DO UPDATE SET familiarity=LEAST(100,npc_player_relationships.familiarity+1),last_interaction_at=NOW(),updated_at=NOW()",[n.id,p.id]);
   try{
    await bot.telegram.sendMessage(Number(p.telegram_id),"🤖 <b>"+escapeHtml(n.display_name)+" — "+escapeHtml(n.role)+"</b>\n\n"+escapeHtml(message)+"\n\n<b>Comment répondre ?</b>",{parse_mode:"HTML",reply_markup:{inline_keyboard:[
