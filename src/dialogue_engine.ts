@@ -60,7 +60,7 @@ const intentRules: [DialogueIntent, RegExp, string][] = [
  ["money",/\b(argent|prix|payer|paie|salaire|budget|fortune|crédit|credit|dette)\b/i,"finances"],
  ["help",/\b(aide|aider|conseil|besoin|problème|probleme|comment|pourquoi)\b/i,"entraide"],
  ["trust",/\b(confiance|secret|loyal|promesse|ami|alliance|fidèle|fidele)\b/i,"confiance"],
- ["threat",/\b(menace|tue|mort|dégage|degage|peur|vengeance|attaque)\b/i,"tension"],
+ ["threat",/\b(menaces?|menacer|tue|mort|dégage|degage|peur|vengeance|attaque)\b/i,"tension"],
  ["rumor",/\b(rumeur|nouvelle|info|entendu|journal|presse|scandale)\b/i,"rumeurs"],
  ["business",/\b(entreprise|affaire|contrat|partenaire|invest|commerce|marché|marche)\b/i,"affaires"],
  ["personal",/\b(famille|passé|passe|histoire|toi|vous|vie|secret)\b/i,"personnel"],

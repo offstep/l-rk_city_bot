@@ -8,6 +8,7 @@ test("classifies common conversation intents",()=>{
  assert.equal(classifyDialogueIntent("Bonjour, je cherche un emploi").intent,"greeting");
  assert.equal(classifyDialogueIntent("Je veux parler d'un contrat").intent,"business");
  assert.equal(classifyDialogueIntent("Merci et au revoir").intent,"farewell");
+ assert.equal(classifyDialogueIntent("Tu me menaces ?").intent,"threat");
 });
 
 test("NPC dialogue is varied, contextual and bounded",()=>{

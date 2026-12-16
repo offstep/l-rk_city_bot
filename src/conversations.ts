@@ -60,14 +60,13 @@ export async function whisperCommand(ctx:Context){
  if(!r){await ctx.reply("Joueur introuvable. Il doit avoir lancé /start et posséder un pseudo Telegram.");return;}
  if(r.id===p.id){await ctx.reply("Tu ne peux pas t'envoyer un message à toi-même.");return;}
  const client=await pool.connect();
- let savedId:string;
+ 
  try{
   await client.query("BEGIN");
   await client.query("SELECT id FROM players WHERE id=$1 FOR UPDATE",[p.id]);
   const recent=await client.query<{count:string}>("SELECT COUNT(*)::text count FROM player_messages WHERE sender_id=$1 AND created_at>NOW()-INTERVAL '1 minute'",[p.id]);
   if(Number(recent.rows[0]?.count??0)>=5){await client.query("ROLLBACK");await ctx.reply("Tu envoies trop de messages. Attends une minute avant de réessayer.");return;}
-  const saved=await client.query<{id:string}>("INSERT INTO player_messages(sender_id,receiver_id,body) VALUES($1,$2,$3) RETURNING id",[p.id,r.id,message]);
-  savedId=saved.rows[0]!.id;
+  await client.query("INSERT INTO player_messages(sender_id,receiver_id,body) VALUES($1,$2,$3)",[p.id,r.id,message]);
   await client.query("COMMIT");
  }catch(error){
   await client.query("ROLLBACK");
