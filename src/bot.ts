@@ -15,7 +15,7 @@ import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import {
- businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
+ bankCommand,businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
  leaderboardCommand,menuCommand,missionsCommand,newsCommand,
  profileCommand,startCommand,travelCommand,workCommand
 } from "./commands.js";
@@ -33,6 +33,7 @@ bot.start(startCommand);
 bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
 bot.command("profile",profileCommand);
+bot.command("bank",bankCommand);
 bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
 bot.command("work",async ctx=>{const completed=await workCommand(ctx);if(completed){await maybeCareerOffer(ctx);await maybePolicePatrol(ctx);}await maybeNpcIntervention(ctx,"work");});
 bot.command("career",careerCommand);
@@ -80,6 +81,7 @@ bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|un
 bot.command("history",historyCommand);
 
 bot.action("menu:profile",async ctx=>{await ctx.answerCbQuery();await profileCommand(ctx);});
+bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
 bot.action("menu:titles",async ctx=>{await ctx.answerCbQuery();await titlesCommand(ctx);});
 bot.action("menu:population",async ctx=>{await ctx.answerCbQuery();await populationCommand(ctx);});
 bot.action("menu:city",async ctx=>{await ctx.answerCbQuery();await cityCommand(ctx);});
