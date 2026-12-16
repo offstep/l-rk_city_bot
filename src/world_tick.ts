@@ -7,6 +7,7 @@ const escapeHtml=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replac
 export async function runNpcWorldTick(){
  const claimed=await pool.query<{tick_hour:Date}>("INSERT INTO world_tick_runs(tick_hour) VALUES(date_trunc('hour',NOW())) ON CONFLICT DO NOTHING RETURNING tick_hour");
  if(!claimed.rows[0])return {skipped:true,npcs:0,outreach:0,banking:0,investments:0};
+ const tickHour=claimed.rows[0].tick_hour;
  let npcActions=0,outreach=0,banking=0,investments=0,securityBills=0;
  const residents=await pool.query<{id:string;display_name:string;category:string;wealth:string;influence:number;district_slug:string;public_goal:string}>(
   "SELECT id,display_name,category,wealth::text,influence,district_slug,public_goal FROM npc_characters WHERE status='active' ORDER BY id");
@@ -87,6 +88,6 @@ export async function runNpcWorldTick(){
   }catch(error){console.warn("[world-tick] NPC outreach could not be delivered",error instanceof Error?error.message:"unknown");}
  }
  const summary={npcs:npcActions,outreach,banking,investments,securityBills};
- await pool.query("UPDATE world_tick_runs SET completed_at=NOW(),summary=$1 WHERE tick_hour=date_trunc('hour',NOW())",[JSON.stringify(summary)]);
+ await pool.query("UPDATE world_tick_runs SET completed_at=NOW(),summary=$1 WHERE tick_hour=$2",[JSON.stringify(summary),tickHour]);
  return {skipped:false,...summary};
 }
