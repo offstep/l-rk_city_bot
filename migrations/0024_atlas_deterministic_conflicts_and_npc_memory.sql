@@ -156,6 +156,14 @@ INSERT INTO npc_world_actions(npc_id,action_type,summary,impact,district_slug)
 VALUES('atlas-director','company_launch','ATLAS Protection ouvre son service de protection des banques et des institutions de la ville.',8,'financial-district')
 ON CONFLICT DO NOTHING;
 
+INSERT INTO npc_relationships(npc_a_id,npc_b_id,relation_type,intensity,status,description,secret)
+VALUES
+('atlas-director','atlas-chief-guard','partner',96,'active','Amina Kone et Malik Dossou dirigent ensemble ATLAS : la stratégie de la société et les opérations de terrain sont coordonnées en permanence.','Malik est le seul à pouvoir suspendre un déploiement qu’il juge dangereux pour les civils.'),
+('atlas-director','atlas-guard-01','business',82,'active','Sofia Mensah dirige les équipes de protection rapprochée et rend compte directement à Amina.','Amina prépare Sofia à prendre la direction des opérations.'),
+('atlas-chief-guard','atlas-guard-02','mentor',88,'active','Malik forme Yann aux procédures de surveillance, de prévention et de rapport d’incident.','Malik lui confie les sites qui demandent le plus de rigueur.'),
+('atlas-chief-guard','atlas-guard-03','partner',86,'active','Nadia et Malik coordonnent la protection rapprochée des dirigeants et des témoins.','Nadia refuse les missions qui exposent inutilement les personnes protégées.')
+ON CONFLICT(npc_a_id,npc_b_id) DO UPDATE SET relation_type=EXCLUDED.relation_type,intensity=EXCLUDED.intensity,status=EXCLUDED.status,description=EXCLUDED.description,secret=EXCLUDED.secret,updated_at=NOW();
+
 CREATE TABLE IF NOT EXISTS atlas_security_contracts (
   id BIGSERIAL PRIMARY KEY,
   owner_player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
