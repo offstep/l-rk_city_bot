@@ -26,7 +26,9 @@ export async function cityCommand(ctx:Context){
  }
  const r=await pool.query<{slug:string;name:string;description:string;security_level:number;crime_level:number;economic_activity:number}>("SELECT slug,name,description,security_level,crime_level,economic_activity FROM districts WHERE slug=ANY($1::text[]) ORDER BY economic_activity DESC", [curated]);
  const hotels=await pool.query<{name:string;district_slug:string;description:string;access_level:number}>("SELECT name,district_slug,description,access_level FROM underworld_hotels ORDER BY access_level DESC,name");
+ const destinations=await pool.query<{name:string;location_label:string;category:string;description:string}>("SELECT name,location_label,category,description FROM city_destinations ORDER BY category,name");
  const items=r.rows.map(d=>{const lore=stories[d.slug];return `<b>📍 ${safe(d.name)}</b>\n${safe(d.description)}\n<i>${safe(lore?.story??"")}</i>\n💡 ${safe(lore?.advice??"")}\n🛡️ Sécurité ${d.security_level}/100 · 🌑 Criminalité ${d.crime_level}/100 · 📈 Économie ${d.economic_activity}/100`;});
+ items.push("<b>✨ DESTINATIONS DE PRESTIGE</b>\n"+destinations.rows.map(d=>`• <b>${safe(d.name)}</b> — ${safe(d.location_label)} · ${safe(d.category)}\n  ${safe(d.description)}`).join("\n"));
  items.push("<b>🏨 HÔTELS DE LA PÈGRE — établissements fictifs</b>\n"+hotels.rows.map(h=>`• <b>${safe(h.name)}</b> — ${safe(h.district_slug)} (accès niv. ${h.access_level})\n  ${safe(h.description)}`).join("\n"));
  items.push("<i>Astuce : /city casino pour obtenir une recommandation de district selon ton ambition.</i>");
  let message=`${uiHeader("🗺️","LÜRK CITY • Districts & histoires")}<code>${UI_RULE}</code>`;
