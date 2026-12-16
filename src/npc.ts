@@ -66,7 +66,7 @@ export async function npcCommand(ctx:Context){
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
  const dossierEncounter=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status) VALUES($1,$2,$3,'open') RETURNING id",[player.id,n.id,"Ouverture du dossier : "+n.display_name]);
  const dossierEncounterId=dossierEncounter.rows[0]?.id;
- await ctx.reply(`<b>🗂️ DOSSIER — ${esc(npcLabel(n).toUpperCase())}</b>\n<code>────────────────────</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<b>Tu veux lui parler ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:`npc:talk:${dossierEncounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${dossierEncounterId}`}],[{text:"💰 Négocier",callback_data:`npc:negotiate:${dossierEncounterId}`}]]}});
+ await ctx.reply(`<b>🗂️ DOSSIER — ${esc(npcLabel(n).toUpperCase())}</b>\n<code>────────────────────</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<b>Tu veux lui parler ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:`npc:talk:${dossierEncounterId}`},{text:"🤝 Recrutement",callback_data:`npc:recruit:${dossierEncounterId}`}],[{text:"💰 Négocier",callback_data:`npc:negotiate:${dossierEncounterId}`},{text:"🕵️ Renseignements",callback_data:`npc:intel:${dossierEncounterId}`}],[{text:"🫱 Demander une faveur",callback_data:`npc:favor:${dossierEncounterId}`},{text:"🏢 Partenariat",callback_data:`npc:partner:${dossierEncounterId}`}],[{text:"⚠️ Intimider",callback_data:`npc:threaten:${dossierEncounterId}`}]]}});
 }
 
 export async function maybeNpcIntervention(ctx:Context,trigger:string){
@@ -116,8 +116,10 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const encounter=await pool.query<{id:string}>(`INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status,created_at) VALUES($1,$2,$3,'open',NOW()) RETURNING id`,[player.id,n.id,scene]);
   const encounterId=encounter.rows[0]?.id;
   await ctx.reply(`🤖 ${rarity}<b>RENCONTRE — ${esc(n.display_name.toUpperCase())}</b>\n\n${esc(scene)}\n\n<code>/npc ${n.id}</code> · Dossier ajouté à ton répertoire\n\n<b>Comment réagir ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[
-   [{text:"💬 Discuter",callback_data:`npc:talk:${encounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${encounterId}`}],
-   [{text:"💰 Négocier",callback_data:`npc:negotiate:${encounterId}`}]
+   [{text:"💬 Discuter",callback_data:`npc:talk:${encounterId}`},{text:"🤝 Recrutement",callback_data:`npc:recruit:${encounterId}`}],
+   [{text:"💰 Négocier",callback_data:`npc:negotiate:${encounterId}`},{text:"🕵️ Renseignements",callback_data:`npc:intel:${encounterId}`}],
+   [{text:"🫱 Faveur",callback_data:`npc:favor:${encounterId}`},{text:"🏢 Partenariat",callback_data:`npc:partner:${encounterId}`}],
+   [{text:"⚠️ Intimider",callback_data:`npc:threaten:${encounterId}`}]
   ]}});
  }catch(error){console.error("[npc] intervention failed",error instanceof Error?error.message:"unknown error");}
 }
@@ -193,6 +195,13 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  }
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
+ const trustDelta=consequence!=="none"?-10:action==="threaten"?(score>=threshold?-3:-6):score>=threshold+20?4:score>=threshold?1:-3;
+ const respectDelta=consequence!=="none"?-8:action==="threaten"?(score>=threshold?3:-4):score>=threshold+20?3:score>=threshold?1:-2;
+ const fearDelta=consequence!=="none"?12:action==="threaten"&&score>=threshold?8:action==="threaten"?4:-1;
+ const memoryLine=action+" : "+outcome;
+ await pool.query("INSERT INTO npc_player_relationships(npc_id,player_id,trust,respect,fear,familiarity,favors_owed,last_interaction_at,memory_summary) VALUES($1,$2,$3,$4,$5,1,$6,NOW(),$7) ON CONFLICT(npc_id,player_id) DO UPDATE SET trust=LEAST(100,GREATEST(-100,npc_player_relationships.trust+EXCLUDED.trust)),respect=LEAST(100,GREATEST(-100,npc_player_relationships.respect+EXCLUDED.respect)),fear=LEAST(100,GREATEST(0,npc_player_relationships.fear+EXCLUDED.fear)),familiarity=LEAST(100,npc_player_relationships.familiarity+1),favors_owed=npc_player_relationships.favors_owed+EXCLUDED.favors_owed,last_interaction_at=NOW(),memory_summary=LEFT(CONCAT_WS(' | ',NULLIF(npc_player_relationships.memory_summary,''),EXCLUDED.memory_summary),500),updated_at=NOW()",
+ [e.npc_id,e.player_id,trustDelta,respectDelta,fearDelta,action==="favor"&&score>=threshold?1:0,memoryLine]);
+
  if(consequence==="none"){
   await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)),charisma=LEAST(100,charisma+CASE WHEN $3='talk' AND $2>0 THEN 1 ELSE 0 END),intelligence=LEAST(100,intelligence+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),negotiation=LEAST(100,negotiation+CASE WHEN $3='negotiate' AND $2>0 THEN 1 ELSE 0 END),leadership=LEAST(100,leadership+CASE WHEN $3='recruit' AND $2>0 THEN 1 ELSE 0 END) WHERE id=$1",[e.player_id,delta,action]);
  }else{
@@ -217,9 +226,10 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  }
  await pool.query("UPDATE npc_characters SET reputation=GREATEST(0,LEAST(100,reputation+CASE WHEN $2>0 THEN 1 ELSE -1 END)) WHERE id=$1",[e.npc_id,delta]);
  await ctx.answerCbQuery("Réponse enregistrée.");
- const label=action==="talk"?"DISCUSSION":action==="recruit"?"DEMANDE DE RECRUTEMENT":"NÉGOCIATION";
+ const actionLabels:Record<EncounterAction,string>={talk:"DISCUSSION",recruit:"DEMANDE DE RECRUTEMENT",negotiate:"NÉGOCIATION",intel:"DEMANDE DE RENSEIGNEMENTS",favor:"DEMANDE DE FAVEUR",partner:"PROPOSITION DE PARTENARIAT",threaten:"INTIMIDATION"};
+ const label=actionLabels[action];
  const consequenceText=consequence==="none"?"":consequence==="robbed"?"\n\n💸 <b>Perte financière :</b> une partie de tes espèces et de ton compte bancaire a été saisie.":consequence==="tortured"?"\n\n🩹 <b>État :</b> aptitudes diminuées et convalescence de 18 heures.":"\n\n☠️ <b>Tu as été tué.</b> Retour en ville après 24 heures, avec des pertes financières et physiques.";
- await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\n\n${extra}\n\n<b>Résultat :</b> ${esc(outcome)}\n<b>Réputation :</b> ${delta>0?"+":""}${delta}${consequenceText}\n\n<i>Les décisions et le tempérament du personnage déterminent les conséquences de la rencontre.</i>`,{parse_mode:"HTML"});
+ await ctx.editMessageText(`<b>🤖 ${label} — ${esc(e.display_name.toUpperCase())}</b>\n\n${extra}\n\n<b>Résultat :</b> ${esc(outcome)}\n<b>Réputation :</b> ${delta>0?"+":""}${delta}${consequenceText}\n\n<i>Le personnage mémorise tes actes. Confiance, respect, peur et familiarité influencent les prochaines rencontres. Score : ${score} · Seuil : ${threshold}.</i>`,{parse_mode:"HTML"});
 }
 
 
