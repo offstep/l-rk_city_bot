@@ -155,3 +155,17 @@ ON CONFLICT(site_kind,site_id,guard_npc_id) DO NOTHING;
 INSERT INTO npc_world_actions(npc_id,action_type,summary,impact,district_slug)
 VALUES('atlas-director','company_launch','ATLAS Protection ouvre son service de protection des banques et des institutions de la ville.',8,'financial-district')
 ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS atlas_security_contracts (
+  id BIGSERIAL PRIMARY KEY,
+  owner_player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  site_kind TEXT NOT NULL CHECK(site_kind IN ('institution','business')),
+  site_id BIGINT NOT NULL,
+  site_name TEXT NOT NULL,
+  monthly_fee BIGINT NOT NULL CHECK(monthly_fee>0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused','cancelled')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(site_kind,site_id)
+);
+ALTER TABLE atlas_security_posts
+  ADD COLUMN IF NOT EXISTS contract_id BIGINT REFERENCES atlas_security_contracts(id) ON DELETE SET NULL;
