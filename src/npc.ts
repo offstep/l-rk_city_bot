@@ -179,8 +179,8 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
    reputation=GREATEST(0,reputation+$4),
    strength=GREATEST(1,strength-$5),endurance=GREATEST(1,endurance-$6),
    discipline=GREATEST(1,discipline-$5),charisma=GREATEST(1,charisma-CASE WHEN $7='tortured' THEN 2 ELSE 0 END),
-   perception=GREATEST(1,perception-CASE WHEN $7='tortured' THEN 3 ELSE 1 END),
-   dexterity=GREATEST(1,dexterity-CASE WHEN $7='tortured' THEN 2 ELSE 1 END),
+   perception=GREATEST(1,perception-CASE WHEN $7='tortured' THEN 3 WHEN $7='killed' THEN 1 ELSE 0 END),
+   dexterity=GREATEST(1,dexterity-CASE WHEN $7='tortured' THEN 2 WHEN $7='killed' THEN 1 ELSE 0 END),
    death_count=death_count+CASE WHEN $7='killed' THEN 1 ELSE 0 END,
    last_death_at=CASE WHEN $7='killed' THEN NOW() ELSE last_death_at END,
    recovery_until=GREATEST(COALESCE(recovery_until,NOW()),NOW()+($8::text||' hours')::interval)
