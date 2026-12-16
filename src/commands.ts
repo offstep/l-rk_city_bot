@@ -135,7 +135,7 @@ export async function profileCommand(ctx:Context){
  (SELECT name FROM city_businesses WHERE owner_player_id=p.id ORDER BY id LIMIT 1) company,
  (SELECT b.name FROM business_employees e JOIN city_businesses b ON b.id=e.business_id WHERE e.player_id=p.id AND e.status='active' ORDER BY e.hired_at DESC LIMIT 1) employer,
  (SELECT job_title FROM business_employees WHERE player_id=p.id AND status='active' ORDER BY hired_at DESC LIMIT 1) job_title,
- p.follower_count followers,p.wanted_level wanted,p.karma karma,p.alignment,p.badge_count badges,
+ p.follower_count followers,p.wanted_level wanted,p.karma karma,p.alignment,(SELECT COUNT(*)::int FROM player_badges pb WHERE pb.player_id=p.id) badges,
  (SELECT (COUNT(*)+1)::int FROM players ranked WHERE ranked.reputation>p.reputation) reputation_rank
  FROM players p WHERE p.id=$1`,[p.id]);
  const s=totals.rows[0];
