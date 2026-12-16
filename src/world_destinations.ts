@@ -1,6 +1,6 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
-import { formatInteger, uiHeader, UI_RULE } from "./format.js";
+import { uiHeader, UI_RULE } from "./format.js";
 
 const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const stories:Record<string,{story:string;advice:string}>={
