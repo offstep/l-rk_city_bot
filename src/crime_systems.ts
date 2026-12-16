@@ -61,6 +61,7 @@ export async function crimeCommand(ctx:Context){
   const safeTarget=target.slice(0,80)|| (kind==="robbery"?"Commerce fictif du quartier":kind==="cyber"?"Réseau fictif de LÜRK":"Lieu fictif confidentiel");
   try{
    const r=await pool.query<{id:string}>("INSERT INTO player_crime_operations(player_id,crime_type,target_label) VALUES($1,$2,$3) RETURNING id",[p.id,kind,safeTarget]);
+   await pool.query("INSERT INTO player_crime_team_members(operation_id,player_id,role) VALUES($1,$2,'leader') ON CONFLICT DO NOTHING",[r.rows[0]?.id,p.id]);
    const first=plans[kind][0]!;
    await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_started',$2)",[p.id,JSON.stringify({operation_id:r.rows[0]?.id,crime_type:kind})]);
    await ctx.reply("🎬 <b>SCÉNARIO LANCÉ · DOSSIER #"+r.rows[0]?.id+"</b>\n<code>────────────────────</code>\n\n🎭 "+label(kind)+"\n📍 Décor : "+esc(safeTarget)+"\n\n<b>CHAPITRE 01/03 · "+first.title.toUpperCase()+"</b>\n"+first.story+"\n\n<code>CHOISIS TA SUITE</code>\n🅰️ "+first.a+"\n🅱️ "+first.b+"\n\n<code>/crime choose "+r.rows[0]?.id+" A</code>\n<code>/crime choose "+r.rows[0]?.id+" B</code>",{parse_mode:"HTML"});
@@ -83,7 +84,8 @@ export async function crimeCommand(ctx:Context){
    const nextRisk=Math.min(5,op.risk_score+(choice==="B"?1:0));
    if(!success){
     const fine=Math.min(Number(p.cash),Math.floor(80+stage.risk*35));
-    await c.query("UPDATE players SET cash=cash-$1,wanted_level=LEAST(5,wanted_level+1),karma=karma-2 WHERE id=$2",[fine,p.id]);
+    const crew=await c.query<{player_id:string}>("SELECT player_id FROM player_crime_team_members WHERE operation_id=$1 ORDER BY joined_at",[id]);
+    for(const member of crew.rows){await c.query("UPDATE players SET cash=GREATEST(0,cash-$1),wanted_level=LEAST(5,wanted_level+1),karma=karma-2 WHERE id=$2",[Math.floor(fine/crew.rows.length),member.player_id]);}
     await c.query("UPDATE player_crime_operations SET status='failed',last_choice=$1,outcome='Échec du scénario; perte de liquidités et hausse de la pression policière.',updated_at=NOW(),completed_at=NOW() WHERE id=$2",[choice,id]);
     await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_failed',$2)",[p.id,JSON.stringify({operation_id:id,stage:op.current_stage,fine})]);
     await c.query("COMMIT");
@@ -97,7 +99,10 @@ export async function crimeCommand(ctx:Context){
    }
    const base=op.crime_type==="robbery"?850:op.crime_type==="cyber"?1200:2600;
    const payout=Math.floor(base*(0.8+Math.random()*0.5));
-   await c.query("UPDATE players SET cash=cash+$1,experience=experience+45,reputation=reputation+8,crimes_committed=crimes_committed+1,wanted_level=LEAST(5,wanted_level+1),karma=karma-4 WHERE id=$2",[payout,p.id]);
+   const crew=await c.query<{player_id:string}>("SELECT player_id FROM player_crime_team_members WHERE operation_id=$1 ORDER BY joined_at",[id]);
+   const members=crew.rows.length?crew.rows:[{player_id:p.id}];
+   const baseShare=Math.floor(payout/members.length);let distributed=0;
+   for(let i=0;i<members.length;i++){const member=members[i]!;const share=i===0?payout-distributed:baseShare;distributed+=share;await c.query("UPDATE players SET cash=cash+$1,experience=experience+45,reputation=reputation+8,crimes_committed=crimes_committed+1,wanted_level=LEAST(5,wanted_level+1),karma=karma-4 WHERE id=$2",[share,member.player_id]);await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_team_reward',$2)",[member.player_id,JSON.stringify({operation_id:id,share,members:members.length})]);}
    await c.query("UPDATE player_crime_operations SET status='success',payout=$1,last_choice=$2,outcome='Scénario fictif terminé.',updated_at=NOW(),completed_at=NOW() WHERE id=$3",[payout,choice,id]);
    await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crime_operation_completed',$2)",[p.id,JSON.stringify({operation_id:id,crime_type:op.crime_type,payout})]);
    await c.query("COMMIT");
