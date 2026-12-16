@@ -177,10 +177,10 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
   const recoveryHours=consequence==="tortured"?18:consequence==="killed"?24:6;
   await pool.query(`UPDATE players SET cash=GREATEST(0,cash-$2),bank_balance=GREATEST(0,bank_balance-$3),
    reputation=GREATEST(0,reputation+$4),
-   strength=GREATEST(1,strength-$5),endurance=GREATEST(1,endurance-$6),
-   discipline=GREATEST(1,discipline-$5),charisma=GREATEST(1,charisma-CASE WHEN $7='tortured' THEN 2 ELSE 0 END),
-   perception=GREATEST(1,perception-CASE WHEN $7='tortured' THEN 3 WHEN $7='killed' THEN 1 ELSE 0 END),
-   dexterity=GREATEST(1,dexterity-CASE WHEN $7='tortured' THEN 2 WHEN $7='killed' THEN 1 ELSE 0 END),
+   strength=GREATEST(0,strength-$5),endurance=GREATEST(0,endurance-$6),
+   discipline=GREATEST(0,discipline-$5),charisma=GREATEST(0,charisma-CASE WHEN $7='tortured' THEN 2 ELSE 0 END),
+   perception=GREATEST(0,perception-CASE WHEN $7='tortured' THEN 3 WHEN $7='killed' THEN 1 ELSE 0 END),
+   dexterity=GREATEST(0,dexterity-CASE WHEN $7='tortured' THEN 2 WHEN $7='killed' THEN 1 ELSE 0 END),
    death_count=death_count+CASE WHEN $7='killed' THEN 1 ELSE 0 END,
    last_death_at=CASE WHEN $7='killed' THEN NOW() ELSE last_death_at END,
    recovery_until=GREATEST(COALESCE(recovery_until,NOW()),NOW()+($8::text||' hours')::interval)
