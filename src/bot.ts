@@ -10,6 +10,8 @@ import { organizationCommand, organizationsCommand, foundInstitutionCommand, ins
 import { businessManageCommand } from "./business_simulation.js";
 import { criminalContractCommand } from "./criminal_contracts.js";
 import { crimeCommand } from "./crime_systems.js";
+import { atlasCommand } from "./atlas.js";
+import { duelCommand } from "./conflicts.js";
 import { socialClassCommand, hireFriendCommand, hireOfferResponseCommand, stocksCommand, stockTradeCommand, portfolioCommand, npcEconomicPulse, crimeTeamCommand } from "./living_city.js";
 import { dialogueCommand, lawyerCommand, sceneCommand, unknownCommandReply } from "./narrative.js";
 import { jailCommand, policeCommand, policeGate, maybePolicePatrol } from "./police.js";
@@ -62,6 +64,8 @@ bot.command("portfolio",portfolioCommand);
 bot.command("crewcrime",crimeTeamCommand);
 bot.command("contracthit",criminalContractCommand);
 bot.command("crime",crimeCommand);
+bot.command("atlas",atlasCommand);
+bot.command("duel",duelCommand);
 bot.command("police",policeCommand);
 bot.command("jail",jailCommand);
 bot.command("court",courtCommand);
