@@ -1,7 +1,9 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
 
-const money=(v:string|number|bigint)=>new Intl.NumberFormat("fr-FR").format(Number(v))+" ₡";
+import { formatInteger } from "./format.js";
+
+const money=(v:string|number|bigint)=>formatInteger(v)+" ₡";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const args=(ctx:Context)=>((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1);
 async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.query<{id:string;cash:string;username:string|null}>("SELECT id,cash::text,username FROM players WHERE telegram_id=$1",[ctx.from.id]);return r.rows[0]??null;}
@@ -14,12 +16,17 @@ export async function sendCommand(ctx:Context){
  const memo=memoParts.join(" ").slice(0,180);
  const c=await pool.connect();try{
   await c.query("BEGIN");
-  const recipient=await c.query<{id:string;display_name:string}>("SELECT id,display_name FROM players WHERE LOWER(username)=LOWER($1) FOR UPDATE",[target.replace(/^@/,"")]);
-  if(!recipient.rows[0]){await c.query("ROLLBACK");await ctx.reply("Joueur introuvable. Il doit avoir lancé /start et posséder un pseudo Telegram.");return;}
-  const sender=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
-  if(!sender.rows[0]||BigInt(sender.rows[0].cash)<amount){await c.query("ROLLBACK");await ctx.reply("Solde insuffisant en espèces. Fais /bank pour consulter tes soldes.");return;}
+  // Lock both accounts in a deterministic order to prevent reciprocal-transfer deadlocks.
+  const locked=await c.query<{id:string;display_name:string;cash:string;username:string|null}>(
+   "SELECT id,display_name,cash::text,username FROM players WHERE id=$1 OR LOWER(username)=LOWER($2) ORDER BY id FOR UPDATE",
+   [p.id,target.replace(/^@/,"")]
+  );
+  const sender=locked.rows.find(row=>row.id===p.id);
+  const recipient=locked.rows.find(row=>row.id!==p.id&&row.username?.toLowerCase()===target.replace(/^@/,"").toLowerCase());
+  if(!recipient){await c.query("ROLLBACK");await ctx.reply("Joueur introuvable. Il doit avoir lancé /start et posséder un pseudo Telegram.");return;}
+  if(!sender||BigInt(sender.cash)<amount){await c.query("ROLLBACK");await ctx.reply("Solde insuffisant en espèces. Fais /bank pour consulter tes soldes.");return;}
   await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[amount.toString(),p.id]);
-  await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[amount.toString(),recipient.rows[0].id]);
+  await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[amount.toString(),recipient.id]);
   await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'player_transfer',$4)",[p.id,recipient.rows[0].id,amount.toString(),memo]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'money_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.rows[0].id,amount:amount.toString()})]);
   await c.query("COMMIT");
