@@ -90,6 +90,8 @@ export async function acceptJobCommand(ctx:Context){
  const c=await pool.connect();
  try{
   await c.query("BEGIN");
+  // Serialize job acceptance per player so concurrent offers cannot create multiple active jobs.
+  await c.query("SELECT id FROM players WHERE id=$1 FOR UPDATE",[p.id]);
   const q=await c.query<{opening_id:string;business_id:string;business_name:string;role_title:string;salary:string;filled_slots:number;slots:number;status:string}>(
    `SELECT o.opening_id,x.business_id,b.name business_name,x.role_title,x.salary::text,x.filled_slots,x.slots,x.status
     FROM business_job_offers o JOIN business_openings x ON x.id=o.opening_id JOIN city_businesses b ON b.id=x.business_id
