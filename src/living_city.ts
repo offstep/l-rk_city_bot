@@ -173,3 +173,49 @@ export async function npcEconomicPulse(){
   }
  }catch(e){console.error("[npc-economy] pulse failed",e instanceof Error?e.message:e);}
 }
+
+export async function crimeTeamCommand(ctx:Context){
+ const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
+ const [sub,idRaw,userRaw]=args(ctx),id=Number(idRaw);
+ if(sub==="invite"){
+  const username=(userRaw??"").replace(/^@/,"").toLowerCase();
+  if(!Number.isSafeInteger(id)||id<1||!username){await ctx.reply("Usage : /crewcrime invite ID_OPERATION @pseudo");return;}
+  const result=await tx(async c=>{
+   const op=await c.query("SELECT id FROM player_crime_operations WHERE id=$1 AND player_id=$2 AND status='active' FOR UPDATE",[id,p.id]);
+   if(!op.rowCount)return "operation";
+   const target=await c.query<{id:string;display_name:string}>("SELECT id,display_name FROM players WHERE LOWER(username)=LOWER($1)",[username]);
+   if(!target.rows[0])return "target";
+   if(target.rows[0].id===p.id)return "self";
+   const ins=await c.query("INSERT INTO player_crime_team_invites(operation_id,inviter_player_id,invitee_player_id) VALUES($1,$2,$3) ON CONFLICT(operation_id,invitee_player_id) DO UPDATE SET inviter_player_id=EXCLUDED.inviter_player_id,status='pending',created_at=NOW() WHERE player_crime_team_invites.status<>'accepted' RETURNING id",[id,p.id,target.rows[0].id]);
+   if(!ins.rows[0])return "member";
+   return {invite:ins.rows[0].id,name:target.rows[0].display_name};
+  });
+  if(result==="operation")await ctx.reply("Tu dois être le créateur de cette opération active.");
+  else if(result==="target")await ctx.reply("Joueur introuvable. Il doit avoir déjà utilisé le bot.");
+  else if(result==="self")await ctx.reply("Tu fais déjà partie de ton opération.");
+  else if(result==="member")await ctx.reply("Ce joueur fait déjà partie de l'équipe.");
+  else await ctx.reply("📨 Invitation envoyée à "+esc((result as {name:string}).name)+".\nIl peut accepter avec /crewcrime accept "+(result as {invite:string}).invite,{parse_mode:"HTML"});
+  return;
+ }
+ if(sub==="accept"){
+  if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /crewcrime accept ID_INVITATION");return;}
+  const result=await tx(async c=>{
+   const q=await c.query<{operation_id:string;crime_type:string;target_label:string;status:string}>(
+    "SELECT i.operation_id,o.crime_type,o.target_label,o.status FROM player_crime_team_invites i JOIN player_crime_operations o ON o.id=i.operation_id WHERE i.id=$1 AND i.invitee_player_id=$2 AND i.status='pending' FOR UPDATE OF i,o",[id,p.id]);
+   const invite=q.rows[0];if(!invite||invite.status!=="active")return "missing";
+   await c.query("INSERT INTO player_crime_team_members(operation_id,player_id,role) VALUES($1,$2,'associate') ON CONFLICT DO NOTHING",[invite.operation_id,p.id]);
+   await c.query("UPDATE player_crime_team_invites SET status='accepted' WHERE id=$1",[id]);
+   return {operation:invite.operation_id,target:invite.target_label};
+  });
+  if(result==="missing")await ctx.reply("Invitation expirée ou opération terminée.");
+  else await ctx.reply("🤝 Tu as rejoint l'opération #"+(result as {operation:string}).operation+" — "+esc((result as {target:string}).target)+". Les gains et risques seront partagés entre les membres présents au dénouement.",{parse_mode:"HTML"});
+  return;
+ }
+ if(sub==="decline"){
+  if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /crewcrime decline ID_INVITATION");return;}
+  const r=await pool.query("UPDATE player_crime_team_invites SET status='declined' WHERE id=$1 AND invitee_player_id=$2 AND status='pending'",[id,p.id]);
+  await ctx.reply(r.rowCount?"Invitation refusée.":"Invitation introuvable.");return;
+ }
+ const team=await pool.query<{operation_id:string;display_name:string;role:string}>("SELECT m.operation_id,p.display_name,m.role FROM player_crime_team_members m JOIN players p ON p.id=m.player_id JOIN player_crime_operations o ON o.id=m.operation_id WHERE (o.player_id=$1 OR m.player_id=$1) AND o.status='active' ORDER BY m.operation_id,m.joined_at",[p.id]);
+ await ctx.reply("<b>🤝 ÉQUIPE CRIMINELLE — MODE COOPÉRATIF</b>\n\n"+(team.rows.map(x=>"Opération #"+x.operation_id+" · "+esc(x.display_name)+" ("+esc(x.role)+")").join("\n")||"Aucune équipe active.")+"\n\n/crewcrime invite ID_OPERATION @pseudo\n/crewcrime accept ID_INVITATION\n/crewcrime decline ID_INVITATION",{parse_mode:"HTML"});
+}
