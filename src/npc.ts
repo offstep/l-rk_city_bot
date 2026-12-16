@@ -161,7 +161,8 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const score=Math.max(0,Math.min(120,Math.round(skill+Math.min(10,e.level/2)+e.trust*0.10+e.respect*0.10+e.familiarity*0.05-e.fear*0.05-personalityPenalty)));
  const threshold=35+Math.round(e.influence*0.25)+(action==="partner"?8:0)+(action==="threaten"?5:0);
  const isRed=e.npc_id==="raymondreddington";
- const dangerScore=(e.reputation<10?1:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(score<threshold-12?2:0)+(action==="threaten"?2:0)+(e.familiarity===0?1:0);
+ const personalProtection=await pool.query("SELECT 1 FROM atlas_personal_protection_contracts WHERE player_id=$1 AND status='active' LIMIT 1",[e.player_id]);
+ const dangerScore=Math.max(0,(e.reputation<10?1:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(score<threshold-12?2:0)+(action==="threaten"?2:0)+(e.familiarity===0?1:0)-(personalProtection.rowCount?2:0));
  const redDanger=isRed&&dangerScore>=2;
  const hostile=(e.category==="underworld"&&e.reputation<5)||(/violent|agressif|hostile/.test(e.temperament.toLowerCase())&&score<threshold-10);
  let outcome:string;let delta=0;let extra="";let consequence:"none"|"robbed"|"tortured"|"killed"="none";
