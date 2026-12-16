@@ -41,6 +41,12 @@ export async function foundInstitutionCommand(ctx:Context){
   await c.query("BEGIN");const lock=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
   if(!lock.rows[0]||BigInt(lock.rows[0].cash)<25000n){await c.query("ROLLBACK");await ctx.reply("Il faut 25 000 ₡ en espèces.");return;}
   const r=await c.query<{id:string}>("INSERT INTO city_institutions(name,institution_type,description,owner_player_id,district_id,capital) VALUES($1,$2,$3,$4,$5,25000) RETURNING id",[name,type,description,p.id,p.district_id]);
+  await c.query(`INSERT INTO atlas_security_posts(site_kind,site_id,location_label,district_slug,guard_npc_id,security_rating,shift_name)
+   SELECT 'institution',$1,$2,d.slug,g.npc_id,g.rating,'24/7'
+   FROM (VALUES ('atlas-chief-guard',92),('atlas-guard-01',88),('atlas-guard-02',84),('atlas-guard-03',86)) g(npc_id,rating)
+   LEFT JOIN city_institutions i ON i.id=$1 LEFT JOIN districts d ON d.id=i.district_id
+   ON CONFLICT(site_kind,site_id,guard_npc_id) DO UPDATE SET status='active'`,
+   [r.rows[0]?.id,name]);
   await c.query("UPDATE players SET cash=cash-25000 WHERE id=$1",[p.id]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'institution_created',$2)",[p.id,JSON.stringify({institution_id:r.rows[0]?.id,type,name})]);
   await c.query("COMMIT");await ctx.reply("🏦 <b>INSTITUTION FONDÉE</b>\n"+esc(name)+" (#"+r.rows[0]?.id+")\nCatégorie : "+esc(type??"")+"\nCapital initial : 25 000 ₡\nPropriétaire : "+esc(p.display_name),{parse_mode:"HTML"});
