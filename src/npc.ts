@@ -140,7 +140,7 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const threshold=action==="talk"?20:action==="recruit"?35:30;
  const score=(indifferent?25:skill)+Math.min(30,e.level*2)+Math.floor(Math.random()*25);
  const isRed=e.npc_id==="raymondreddington";
- const dangerScore=(e.reputation<15?2:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(e.level<4?1:0)+(action==="negotiate"&&score<threshold?2:0)+(action==="recruit"&&score<threshold-8?2:0);
+ const dangerScore=(e.reputation<5?1:0)+(e.wanted_level>=4?2:e.wanted_level>=2?1:0)+(score<threshold-8?2:0)+(action==="negotiate"&&score<threshold?1:0)+(action==="recruit"&&score<threshold?1:0);
  const redDanger=isRed&&dangerScore>=2&&Math.random()<Math.min(0.82,0.12+dangerScore*0.13);
  const hostile=((e.category==="underworld"&&e.reputation<5)||/violent|agressif|hostile/.test(e.temperament.toLowerCase()))&&Math.random()<0.2;
  let outcome:string;let delta=0;let extra="";let consequence:"none"|"robbed"|"tortured"|"killed"="none";
