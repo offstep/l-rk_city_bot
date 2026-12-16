@@ -169,3 +169,12 @@ CREATE TABLE IF NOT EXISTS atlas_security_contracts (
 );
 ALTER TABLE atlas_security_posts
   ADD COLUMN IF NOT EXISTS contract_id BIGINT REFERENCES atlas_security_contracts(id) ON DELETE SET NULL;
+
+ALTER TABLE atlas_security_contracts
+  ADD COLUMN IF NOT EXISTS last_billed_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE TABLE IF NOT EXISTS world_tick_runs (
+  tick_hour TIMESTAMPTZ PRIMARY KEY,
+  completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  summary JSONB NOT NULL DEFAULT '{}'::jsonb
+);
