@@ -1,5 +1,6 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, npcEncounterAction, playerStatsCommand } from "./npc.js";
+import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
@@ -16,9 +17,9 @@ import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import {
- businessesCommand,cityCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
+ businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
  leaderboardCommand,menuCommand,newsCommand,
- profileCommand,startCommand,travelCommand,workCommand
+ profileCommand,startCommand,workCommand
 } from "./commands.js";
 
 export const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN,{handlerTimeout:8_000});
