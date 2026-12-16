@@ -1,4 +1,5 @@
 import { Telegraf } from "telegraf";
+import { pool } from "./db.js";
 import { npcCommand, maybeNpcIntervention, npcEncounterAction, npcQuickReply, playerStatsCommand, npcRecoveryGate } from "./npc.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
@@ -31,6 +32,10 @@ export const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN,{handlerTimeout:8_000}
 bot.use(async (ctx,next)=>{
  const chatId=ctx.chat?.id;
  if(chatId) void ctx.telegram.sendChatAction(chatId,"typing").catch(()=>undefined);
+ return next();
+});
+bot.use(async (ctx,next)=>{
+ if(ctx.from)void pool.query("UPDATE players SET last_seen_at=NOW() WHERE telegram_id=$1",[ctx.from.id]).catch(error=>console.warn("[activity] last_seen update failed",error instanceof Error?error.message:"unknown"));
  return next();
 });
 bot.use(policeGate);
