@@ -74,7 +74,9 @@ bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
 bot.command("stats",playerStatsCommand);
-bot.action(/^npc:quick:([0-9a-f-]{36}):(prove|file|leave)$/,async ctx=>{\n await npcQuickReply(ctx,ctx.match[1]!,ctx.match[2] as "prove"|"file"|"leave");\n});
+bot.action(/^npc:quick:([0-9a-f-]{36}):(prove|file|leave)$/,async ctx=>{
+ await npcQuickReply(ctx,ctx.match[1]!,ctx.match[2] as "prove"|"file"|"leave");
+});
 bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
  const action=ctx.match[1] as "talk"|"recruit"|"negotiate";
  const encounterId=ctx.match[2]!;
