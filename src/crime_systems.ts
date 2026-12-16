@@ -1,4 +1,5 @@
 import type { Context } from "telegraf";
+import { formatInteger } from "./format.js";
 import { pool } from "./db.js";
 import { crimeNarration } from "./narrative.js";
 import { policeEncounter } from "./police.js";
@@ -23,7 +24,7 @@ const plans:Record<CrimeType,Stage[]> = {
  ]
 };
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
+const money=(n:string|number|bigint)=>formatInteger(n)+" ₡";
 const label=(t:CrimeType)=>t==="robbery"?"Braquage fictif":t==="cyber"?"Cyber-défi fictif":"Crime planifié";
 async function getPlayer(ctx:Context){
  if(!ctx.from)return null;
