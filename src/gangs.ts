@@ -1,8 +1,9 @@
 import type { Context } from "telegraf";
+import { formatInteger } from "./format.js";
 import { pool } from "./db.js";
 
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
+const money=(n:string|number|bigint)=>formatInteger(n)+" ₡";
 
 async function player(ctx:Context){
  if(!ctx.from)return null;
