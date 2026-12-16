@@ -91,7 +91,7 @@ bot.command("stats",playerStatsCommand);
 bot.action(/^npc:quick:([0-9a-f-]{36}):(prove|file|leave)$/,async ctx=>{
  await npcQuickReply(ctx,ctx.match[1]!,ctx.match[2] as "prove"|"file"|"leave");
 });
-bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
+bot.action(/^npc:(talk|recruit|negotiate|intel|favor|partner|threaten):([0-9a-f-]{36})$/,async ctx=>{
  const action=ctx.match[1] as "talk"|"recruit"|"negotiate";
  const encounterId=ctx.match[2]!;
  await npcEncounterAction(ctx,action,encounterId);
@@ -113,6 +113,7 @@ bot.action("menu:work",async ctx=>{await ctx.answerCbQuery();const completed=awa
 bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand(ctx);});
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
 bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
+bot.action("menu:atlas",async ctx=>{await ctx.answerCbQuery();await atlasCommand(ctx);});
 bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);await npcEconomicPulse();});
 bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);await npcEconomicPulse();});
 bot.action("menu:crimebank",async ctx=>{await ctx.answerCbQuery();await criminalBankCommand(ctx);});
