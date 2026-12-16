@@ -31,7 +31,7 @@ async function getPlayer(ctx:Context){
   "SELECT id,level,cash::text,social_path,intelligence,stealth,wanted_level,strength,endurance,discipline,street_smarts,perception,dexterity,leadership,charisma,negotiation FROM players WHERE telegram_id=$1",[ctx.from.id]);
  return r.rows[0]??null;
 }
-function usage(){return "🎭 <b>SIMULATEUR CRIMINEL — FICTION</b>\n/crime list — voir les scénarios\n/crime start robbery — lancer un braquage narratif (niveau 3)\n/crime start cyber — lancer un défi cyber fictif (niveau 5)\n/crime start heist | Nom du lieu fictif — préparer un grand casse (niveau 8 + organisation)\n/crime choose ID A ou /crime choose ID B — décider à chaque étape\n/crime status — voir ton opération active\n/crime abandon — abandonner l'opération\n\n<i>Tout se déroule dans LÜRK CITY : aucune cible, méthode ou infrastructure réelle.</i>";}
+function usage(){return "🎭 <b>SIMULATEUR CRIMINEL — FICTION</b>\n/crime list — voir les scénarios\n/crime start robbery | Lieu fictif — braquage narratif (niveau 3)\n/crime start cyber — lancer un défi cyber fictif (niveau 5)\n/crime start heist | Nom du lieu fictif — préparer un grand casse (niveau 8 + organisation)\n/crime choose ID A ou /crime choose ID B — décider à chaque étape\n/crime status — voir ton opération active\n/crime abandon — abandonner l'opération\n\n<i>Tout se déroule dans LÜRK CITY : aucune cible, méthode ou infrastructure réelle.</i>";}
 export async function crimeCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const raw=((ctx.message as {text?:string}|undefined)?.text??"").trim();
@@ -57,7 +57,7 @@ export async function crimeCommand(ctx:Context){
    const member=await pool.query("SELECT 1 FROM organization_members m JOIN player_organizations o ON o.id=m.organization_id WHERE m.player_id=$1 AND o.organization_type IN ('gang','cartel','mafia') LIMIT 1",[p.id]);
    if(!member.rowCount){await ctx.reply("Un crime planifié exige une équipe : rejoins un gang, une mafia ou un cartel avant de le lancer.");return;}
   }
-  const target=kind==="heist"?parts.slice(3).join(" ").replace(/^\|\s*/,"").trim():"";
+  const target=parts.slice(3).join(" ").replace(/^\|\s*/,"").trim();
   const safeTarget=target.slice(0,80)|| (kind==="robbery"?"Commerce fictif du quartier":kind==="cyber"?"Réseau fictif de LÜRK":"Lieu fictif confidentiel");
   try{
    const r=await pool.query<{id:string}>("INSERT INTO player_crime_operations(player_id,crime_type,target_label) VALUES($1,$2,$3) RETURNING id",[p.id,kind,safeTarget]);
