@@ -105,7 +105,7 @@ bot.command("stats",playerStatsCommand);
 bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!);if(ctx.from){await ctx.telegram.setMyCommands(getWorldCommandList(ctx.match[1]!),{scope:{type:"chat",chat_id:ctx.from.id}});}});
 bot.action(/^profession:/,professionCallback);
 bot.action(/^quick:/,quickAction);
-bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);\nbot.action(/^city:page:(\\d+)$/,cityCallback);
+bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);\nbot.action(/^city:page:(\d+)$/,cityCallback);
 bot.action(/^worldchange:confirm:(underworld|high_society|corporate|citizen)$/,worldChangeCallback);
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
