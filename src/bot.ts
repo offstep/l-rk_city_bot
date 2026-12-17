@@ -1,7 +1,7 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
-import { cityCommand, travelCommand, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
+import { cityCommand, travelCommand, travelToDistrict, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
@@ -20,7 +20,7 @@ import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import { professionCommand, professionCallback } from "./profession.js";
-import { quickMenuCommand, quickAction } from "./quick_menu.js";
+import { quickMenuCommand, quickAction, quickHelpCommand } from "./quick_menu.js";
 import {
  businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,
  leaderboardCommand,menuCommand,newsCommand,
@@ -38,8 +38,13 @@ bot.use(async (ctx,next)=>{
 bot.use(async (ctx,next)=>{ await runPoliticsTick(); return next(); });
 bot.use(async (ctx,next)=>{ if(await worldSelectionGate(ctx)) return; return next(); });
 bot.use(policeGate);
-bot.start(startCommand);
-bot.command("help",helpCommand);
+bot.start(async ctx=>{await startCommand(ctx);await ctx.telegram.setMyCommands([{command:"start",description:"Commencer"},{command:"menu",description:"Ouvrir les raccourcis"},{command:"profile",description:"Mon profil"},{command:"work",description:"Travailler"},{command:"profession",description:"Mon métier"},{command:"daily",description:"Bonus quotidien"},{command:"city",description:"Explorer mon univers"},{command:"help",description:"Aide rapide"}]);});
+bot.command("help",quickHelpCommand);
+bot.command("aide",quickHelpCommand);
+bot.command("profil",profileCommand);
+bot.command("travail",async ctx=>{const done=await workCommand(ctx);if(done)await maybeCareerOffer(ctx);});
+bot.command("ville",cityCommand);
+bot.command("gagner",async ctx=>{await quickMenuCommand(ctx);});
 bot.command("menu",quickMenuCommand);
 bot.command("profession",professionCommand);
 bot.command("metier",professionCommand);
@@ -93,7 +98,7 @@ bot.command("stats",playerStatsCommand);
 bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
 bot.action(/^profession:/,professionCallback);
 bot.action(/^quick:/,quickAction);
-bot.action(/^city:travel:([a-z-]+)$/,async ctx=>{await ctx.answerCbQuery();const slug=ctx.match[1];await ctx.telegram.sendMessage(ctx.chat!.id,"/travel "+slug);});
+bot.action(/^city:travel:([a-z-]+)$/,async ctx=>{await ctx.answerCbQuery();await travelToDistrict(ctx,ctx.match[1]!);});
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });
