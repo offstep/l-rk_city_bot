@@ -143,18 +143,18 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
  if(choice==="ask_witness"&&!scene.witnessesPresent){await ctx.answerCbQuery("Aucun témoin n'est présent dans cette scène.",{show_alert:true});return;}
  if(choice==="call_security"&&!scene.guardsPresent){await ctx.answerCbQuery("Aucun service de sécurité n'est signalé à proximité.",{show_alert:true});return;}
  if(choice==="draw_weapon"){
-  const client=await pool.connect();
-  try{
-   await client.query("BEGIN");
-   const item=await client.query<{item_id:string;quantity:number}>("SELECT v.item_id::text,v.quantity FROM city_black_market_inventory v JOIN city_black_market_items i ON i.id=v.item_id WHERE v.player_id=$1 AND v.quantity>0 AND i.category='Armes fictives' ORDER BY v.quantity DESC,i.id LIMIT 1 FOR UPDATE OF v",[e.player_id]);
-   if(!item.rows[0]){await client.query("ROLLBACK");await ctx.answerCbQuery("Tu ne possèdes aucune réplique d’arme dans ton inventaire. Consulte /market.",{show_alert:true});return;}
-   await client.query("UPDATE city_black_market_inventory SET quantity=quantity-1,updated_at=NOW() WHERE player_id=$1 AND item_id=$2",[e.player_id,item.rows[0].item_id]);
-   const publicScene=!!scene.witnessesPresent||!!scene.guardsPresent;
-   await client.query("UPDATE players SET wanted_level=LEAST(5,wanted_level+$2) WHERE id=$1",[e.player_id,scene.guardsPresent?2:publicScene?1:1]);
-   if(publicScene)await client.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) SELECT id,'investigation',wanted_level,'Signalement après incident lors d’une rencontre avec un personnage.' FROM players WHERE id=$1",[e.player_id]);
-   await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_weapon_drawn',$2)",[e.player_id,JSON.stringify({npc_id:e.npc_id,item_id:item.rows[0].item_id,public_scene:publicScene})]);
-   await client.query("COMMIT");
-  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  const score=e.strength+e.agility+e.intelligence;
+  const dembe=/dembe/i.test(e.display_name);
+  reply=dembe
+   ? "Dembe ne hausse pas la voix : « Range cette réplique. Éloigne-toi des passants. Je ne laisserai personne être blessé pour une conversation. »"
+   : scene.guardsPresent
+    ? "Les agents de sécurité réagissent immédiatement. Ils s'interposent, mettent les personnes à distance et demandent du renfort. La rencontre est terminée."
+    : scene.witnessesPresent
+     ? "Les passants s'écartent. Plusieurs témoins sortent leur téléphone et quelqu'un appelle les autorités. Ton interlocuteur ne veut plus discuter."
+     : score>=e.influence+25
+      ? "Ton geste impose un silence lourd. Ton interlocuteur recule, mais la confiance est brisée et le risque d'escalade augmente."
+      : "Ton geste manque d'assurance. Ton interlocuteur garde ses distances et la situation devient plus risquée.";
+  if(score<e.influence+25){delta.trust=-15;delta.respect=-8;delta.affinity=-10;delta.fear=24;}
  }
  const delta=relationshipDelta(choice,e.temperament);
  let reply=buildNpcReply({
