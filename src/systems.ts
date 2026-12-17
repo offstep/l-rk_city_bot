@@ -86,9 +86,9 @@ export async function contractsCommand(ctx:Context){
  await ctx.reply("<b>📋 CONTRATS DU JOUR</b>\n<code>────────────────────</code>\nLes contrats sont renouvelés chaque jour. Ils progressent avec tes actions réelles.\n\n"+lines.join("\n\n"),{parse_mode:"HTML",...Markup.inlineKeyboard([...claimButtons,[Markup.button.callback("🏙️ Menu principal","quick:menu")]])});
 }
 
-export async function claimContractCommand(ctx:Context){
+export async function claimContractCommand(ctx:Context,codeOverride?:string){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const code=args(ctx)[1];if(!code){await ctx.reply("Utilisation : /contract claim shift");return;}
+ const code=codeOverride??args(ctx)[1];if(!code){await ctx.reply("Utilisation : /contract claim shift");return;}
  const c=await pool.connect();try{
   await c.query("BEGIN");
   const r=await c.query<{id:string;reward:string;title:string;action_type:string;target_count:number;assigned_on:Date;claimed_at:Date|null}>( "SELECT id,reward::text,title,action_type,target_count,assigned_on,claimed_at FROM player_contracts WHERE player_id=$1 AND contract_code=$2 AND assigned_on=CURRENT_DATE FOR UPDATE",[p.id,code]);
