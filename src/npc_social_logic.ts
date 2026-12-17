@@ -4,7 +4,7 @@ export type ReplyContext = {
  npcName:string;role:string;temperament:string;category:string;choice:DialogueChoice;
  mode:"talk"|"recruit"|"negotiate";turn:number;worldClass:string|null;districtName:string|null;
  playerReputation:number;charisma:number;negotiation:number;leadership:number;streetSmarts:number;
- trust:number;respect:number;affinity:number;fear:number;memories:string[];
+ trust:number;respect:number;affinity:number;fear:number;influence:number;memories:string[];
 };
 const pick=(values:string[])=>values[Math.floor(Math.random()*values.length)]!;
 const cautious=(temperament:string)=>/méfiant|froid|distant|prudent|hostile|calculateur/i.test(temperament);
