@@ -5,10 +5,12 @@ import { careerCommand } from "./career.js";
 import { professionCommand } from "./profession.js";
 import { cityMissionsCommand, bankCommand } from "./banking.js";
 import { contractsCommand } from "./systems.js";
+import { businessQuickMenu } from "./business_simulation.js";
 export const quickKeyboard=()=>Markup.inlineKeyboard([
  [Markup.button.callback("👤 Profil","quick:profile"),Markup.button.callback("💼 Métier","quick:profession")],
  [Markup.button.callback("💰 Gagner de l'argent","quick:earn"),Markup.button.callback("🎁 Bonus","quick:daily")],
  [Markup.button.callback("🏦 Banque","quick:bank"),Markup.button.callback("📋 Contrats","quick:contracts")],
+ [Markup.button.callback("🏢 Entreprise","quick:business"),Markup.button.callback("🗺️ Ville","quick:city")],
  [Markup.button.callback("🗺️ Ville","quick:city"),Markup.button.callback("🏢 Carrière","quick:career")],
  [Markup.button.callback("📖 Aide rapide","quick:help")]
 ]);
@@ -38,6 +40,7 @@ export async function quickAction(ctx:Context){
   case "quick:missions": return cityMissionsCommand(ctx);
   case "quick:contracts": return contractsCommand(ctx);
   case "quick:bank": return bankCommand(ctx);
+  case "quick:business": return businessQuickMenu(ctx);
   case "quick:help": return quickHelpCommand(ctx);
  }
 }
