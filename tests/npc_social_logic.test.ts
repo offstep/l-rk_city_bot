@@ -6,7 +6,7 @@ const base={
  npcName:"Nyx",role:"Analyste",temperament:"Froide, méthodique",category:"cyber",
  choice:"share" as const,mode:"talk" as const,turn:0,worldClass:"underworld",
  districtName:"Black Alley",playerReputation:10,charisma:10,negotiation:10,
- leadership:10,streetSmarts:10,trust:0,respect:0,affinity:0,fear:0,memories:[]
+ leadership:10,streetSmarts:10,influence:50,trust:0,respect:0,affinity:0,fear:0,memories:[]
 };
 
 test("une attitude coopérative construit confiance et respect",()=>{
