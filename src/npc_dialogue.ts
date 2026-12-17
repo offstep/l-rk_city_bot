@@ -202,7 +202,11 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
    : "Le témoin hésite, regarde autour de lui et préfère ne pas donner de détails. Il te conseille de ne pas insister.";
  }
  if(choice==="call_security"){
-  reply="Tu demandes l'intervention de la sécurité. Les agents se rapprochent, séparent les personnes et demandent à chacun de garder son calme.";
+  reply=/dembe/i.test(e.display_name)
+   ? "Dembe acquiesce : « C’est préférable. La sécurité pourra entendre chacun séparément. »"
+   : e.category==="underworld"
+    ? "Ton interlocuteur se ferme : il considère ton appel comme une rupture de confiance. Les agents arrivent et la discussion s’arrête."
+    : "Tu demandes l’intervention de la sécurité. Les agents se rapprochent, séparent les personnes et demandent à chacun de garder son calme.";
  }
  if(choice==="deescalate"){
   const score=e.intelligence+e.street_smarts+e.charisma;
