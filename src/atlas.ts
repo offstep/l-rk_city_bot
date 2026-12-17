@@ -60,7 +60,7 @@ export async function atlasCommand(ctx:Context){
     await c.query("COMMIT");return {id:contract.rows[0]!.id,name:site.name,fee,initial};
    }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
   })();
-  if("error" in result){await ctx.reply(result.error==="owner"?"Tu dois être propriétaire du site pour souscrire la protection ATLAS.":result.error==="funds"?"Fonds insuffisants. Frais initiaux : "+money(result.initial)+".": "Ce site possède déjà un contrat ATLAS actif.");return;}
+  if("error" in result){await ctx.reply(result.error==="owner"?"Tu dois être propriétaire du site pour souscrire la protection ATLAS.":result.error==="funds"?"Fonds insuffisants. Frais initiaux : "+money(result.initial ?? 0n)+".": "Ce site possède déjà un contrat ATLAS actif.");return;}
   await ctx.reply("🛡️ <b>CONTRAT ATLAS ACTIVÉ</b>\n\nSite : <b>"+esc(result.name)+"</b>\nContrat : #"+result.id+"\nAgents déployés : 4 · Couverture : 24/7\nFrais initiaux : "+money(result.initial)+"\nAbonnement mensuel : "+money(result.fee)+"\n\nATLAS assurera la surveillance du site et enregistrera les incidents.",{parse_mode:"HTML"});return;
  }
  if(sub==="cancel"){
