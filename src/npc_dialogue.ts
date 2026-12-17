@@ -161,7 +161,8 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
    await client.query("UPDATE players SET wanted_level=LEAST(5,wanted_level+$2) WHERE id=$1",[e.player_id,scene.guardsPresent?2:publicScene?1:1]);
    if(publicScene)await client.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) SELECT id,'investigation',wanted_level,'Signalement après incident lors d’une rencontre avec un personnage.' FROM players WHERE id=$1",[e.player_id]);
    await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_weapon_drawn',$2)",[e.player_id,JSON.stringify({npc_id:e.npc_id,item_id:item.rows[0].item_id,public_scene:publicScene,guards_present:!!scene.guardsPresent})]);
-   await client.query("COMMIT");
+   if(choice==="call_security")await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_security_called',$2)",[e.player_id,JSON.stringify({npc_id:e.npc_id,district:scene.district??null,event:scene.event?.title??null})]);
+  await client.query("COMMIT");
   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
  }
  const delta=relationshipDelta(choice,e.temperament);
