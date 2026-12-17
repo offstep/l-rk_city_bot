@@ -45,7 +45,7 @@ function optionsFor(e:DialogueRow,turn:number):{id:Choice;label:string}[]{
   if(e.category==="authority"||/méfiant|hostile|strict/i.test(e.temperament)) options.push({id:"help",label:"🧾 Coopérer / apporter une preuve"});
   if(e.influence>=45||e.reputation>=25) options.push({id:"challenge",label:"♟️ Poser une question directe"});
  }
- const unique=options.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).slice(0,5);
+ const unique=options.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).slice(0,7);
  return [...unique,{id:"leave",label:"🚶 Mettre fin à la conversation"}];
 }
 function keyboard(e:DialogueRow,turn:number){
