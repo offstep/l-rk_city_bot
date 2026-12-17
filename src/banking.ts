@@ -148,17 +148,90 @@ export async function bankCommand(ctx:Context){
 
 export async function criminalBankCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const banks=await pool.query<{id:number;name:string;description:string;min_level:number;min_reputation:number;fee_rate:number}>("SELECT id,name,description,min_level,min_reputation,fee_rate FROM city_criminal_banks WHERE active=TRUE ORDER BY id");
- const lines=banks.rows.map(x=>{const eligible=p.level>=x.min_level&&p.reputation>=x.min_reputation&&(x.id!==2||p.social_path==="underworld");return (eligible?"🟢":"🔒")+" <b>#"+x.id+" · "+esc(x.name)+"</b>\n"+esc(x.description)+"\nAccès : niveau "+x.min_level+", réputation "+x.min_reputation+(x.id===2?", parcours Underworld":"")+" · Frais : "+x.fee_rate+" %";});
  const [sub,idRaw,amountRaw]=args(ctx);
- if(sub==="deposit"||sub==="withdraw"){
-  const id=Number(idRaw),n=amountRaw&&/^\d{1,15}$/.test(amountRaw)?BigInt(amountRaw):0n;
-  if(!Number.isSafeInteger(id)||n<=0n){await ctx.reply("Usage : /crimebank deposit ID montant ou /crimebank withdraw ID montant");return;}
-  const result=await withTx(async c=>{const bank=await c.query<{name:string;min_level:number;min_reputation:number;fee_rate:number}>("SELECT name,min_level,min_reputation,fee_rate FROM city_criminal_banks WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);if(!bank.rows[0])return "bank";if(p.level<bank.rows[0].min_level||p.reputation<bank.rows[0].min_reputation||(id===2&&p.social_path!=="underworld"))return "access";const account=await c.query<{balance:string}>("SELECT balance::text FROM city_criminal_accounts WHERE player_id=$1 AND bank_id=$2 FOR UPDATE",[p.id,id]);const fee=n*BigInt(bank.rows[0].fee_rate)/100n;if(sub==="deposit"){const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!cash.rows[0]||BigInt(cash.rows[0].cash)<n)return "funds";await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[n.toString(),p.id]);await c.query("INSERT INTO city_criminal_accounts(player_id,bank_id,balance) VALUES($1,$2,$3) ON CONFLICT(player_id,bank_id) DO UPDATE SET balance=city_criminal_accounts.balance+EXCLUDED.balance",[p.id,id,(n-fee).toString()]);}else{if(!account.rows[0]||BigInt(account.rows[0].balance)<n)return "funds";await c.query("UPDATE city_criminal_accounts SET balance=balance-$1 WHERE player_id=$2 AND bank_id=$3",[n.toString(),p.id,id]);await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);}await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'criminal_bank_transaction',$2)",[p.id,JSON.stringify({bank_id:id,operation:sub,amount:n.toString(),fee:fee.toString()})]);return bank.rows[0].name;});
-  await ctx.reply(result==="bank"?"Banque introuvable.":result==="access"?"Tes conditions d'accès ne sont pas remplies.":result==="funds"?"Solde insuffisant.":"Opération réalisée auprès de "+esc(result as string)+".",{parse_mode:"HTML"});return;
+ const id=Number(idRaw);
+ const access=(bank:{min_level:number;min_reputation:number;id:number})=>p.level>=bank.min_level&&p.reputation>=bank.min_reputation&&(bank.id!==2||p.social_path==="underworld");
+ if(sub==="open"||sub==="talk"){
+  if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /crimebank open ID ou /crimebank talk ID");return;}
+  const bank=await pool.query<{id:number;name:string;description:string;min_level:number;min_reputation:number;fee_rate:number;contact_npc_id:string|null;contact_name:string|null;contact_role:string|null;contact_bio:string|null}>(
+   "SELECT b.id,b.name,b.description,b.min_level,b.min_reputation,b.fee_rate,b.contact_npc_id,n.display_name AS contact_name,n.role AS contact_role,n.biography AS contact_bio FROM city_criminal_banks b LEFT JOIN npc_characters n ON n.id=b.contact_npc_id WHERE b.id=$1 AND b.active=TRUE",[id]);
+  const b=bank.rows[0];if(!b){await ctx.reply("Banque clandestine introuvable.");return;}
+  if(!access(b)){await ctx.reply("Accès refusé. Niveau requis : "+b.min_level+" · Réputation requise : "+b.min_reputation+(b.id===2?" · Parcours Underworld obligatoire.":""));return;}
+  if(sub==="open"){
+   await pool.query("INSERT INTO city_criminal_accounts(player_id,bank_id,balance) VALUES($1,$2,0) ON CONFLICT(player_id,bank_id) DO NOTHING",[p.id,id]);
+   await ctx.reply("Compte ouvert auprès de <b>"+esc(b.name)+"</b>. Frais par opération : "+b.fee_rate+" %.
+Dépose des fonds avec /crimebank deposit "+id+" montant.",{parse_mode:"HTML"});return;
+  }
+  if(b.contact_npc_id){
+   await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) VALUES($1,$2,'criminal_bank_contact','Rencontre au guichet de "+b.name.replace(/'/g,"''")+"',NULL)",[b.contact_npc_id,p.id]);
+  }
+  await ctx.reply("<b>🕶️ CONTACT : "+esc(b.contact_name??"Intermédiaire inconnu")+"</b>
+"+esc(b.contact_role??"Intermédiaire bancaire")+"
+
+"+esc(b.contact_bio??"Le contact reste discret.")+"
+
+<i>Tu as été reçu au guichet de "+esc(b.name)+". La conversation ne modifie pas les conditions d'accès.</i>",{parse_mode:"HTML"});return;
  }
- const accounts=await pool.query<{name:string;balance:string}>("SELECT b.name,a.balance::text FROM city_criminal_accounts a JOIN city_criminal_banks b ON b.id=a.bank_id WHERE a.player_id=$1 ORDER BY b.id",[p.id]);
- await ctx.reply("<b>🕶️ RÉSEAU BANCAIRE CLANDESTIN</b>\n\n"+lines.join("\n\n")+"\n\n<b>Tes comptes</b>\n"+(accounts.rows.map(x=>esc(x.name)+" : "+money(x.balance)).join("\n")||"Aucun compte clandestin.")+"\n\n/crimebank deposit ID montant\n/crimebank withdraw ID montant",{parse_mode:"HTML"});
+ if(sub==="deposit"||sub==="withdraw"){
+  const n=amountRaw&&/^\d{1,15}$/.test(amountRaw)?BigInt(amountRaw):0n;
+  if(!Number.isSafeInteger(id)||id<1||n<=0n){await ctx.reply("Usage : /crimebank deposit ID montant ou /crimebank withdraw ID montant");return;}
+  const result=await withTx(async c=>{
+   const bank=await c.query<{id:number;name:string;min_level:number;min_reputation:number;fee_rate:number}>("SELECT id,name,min_level,min_reputation,fee_rate FROM city_criminal_banks WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);
+   const b=bank.rows[0];if(!b)return {kind:"bank" as const};if(!access(b))return {kind:"access" as const,level:b.min_level,reputation:b.min_reputation};
+   const account=await c.query<{balance:string}>("SELECT balance::text FROM city_criminal_accounts WHERE player_id=$1 AND bank_id=$2 FOR UPDATE",[p.id,id]);
+   if(!account.rows[0])return {kind:"account" as const};
+   const fee=n*BigInt(b.fee_rate)/100n;
+   if(sub==="deposit"){
+    const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
+    if(!cash.rows[0]||BigInt(cash.rows[0].cash)<n)return {kind:"funds" as const};
+    const net=n-fee;if(net<=0n)return {kind:"small" as const};
+    await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[n.toString(),p.id]);
+    await c.query("UPDATE city_criminal_accounts SET balance=balance+$1 WHERE player_id=$2 AND bank_id=$3",[net.toString(),p.id,id]);
+    await c.query("INSERT INTO city_criminal_bank_transactions(player_id,bank_id,operation,gross_amount,fee_amount,net_amount) VALUES($1,$2,'deposit',$3,$4,$5)",[p.id,id,n.toString(),fee.toString(),net.toString()]);
+   }else{
+    const debit=n+fee;if(BigInt(account.rows[0].balance)<debit)return {kind:"funds" as const};
+    await c.query("UPDATE city_criminal_accounts SET balance=balance-$1 WHERE player_id=$2 AND bank_id=$3",[debit.toString(),p.id,id]);
+    await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);
+    await c.query("INSERT INTO city_criminal_bank_transactions(player_id,bank_id,operation,gross_amount,fee_amount,net_amount) VALUES($1,$2,'withdraw',$3,$4,$5)",[p.id,id,n.toString(),fee.toString(),n.toString()]);
+   }
+   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'criminal_bank_transaction',$2)",[p.id,JSON.stringify({bank_id:id,operation:sub,gross_amount:n.toString(),fee:fee.toString()})]);
+   return {kind:"ok" as const,name:b.name,fee,amount:n};
+  });
+  if(result.kind==="bank")await ctx.reply("Banque introuvable.");
+  else if(result.kind==="access")await ctx.reply("Accès refusé. Niveau requis : "+result.level+" · Réputation requise : "+result.reputation+".");
+  else if(result.kind==="account")await ctx.reply("Tu n'as pas de compte dans cette banque. Ouvre-le avec /crimebank open "+id+".");
+  else if(result.kind==="funds")await ctx.reply("Solde insuffisant (frais inclus pour un retrait).");
+  else if(result.kind==="small")await ctx.reply("Montant trop faible après déduction des frais.");
+  else await ctx.reply("✓ Opération enregistrée auprès de <b>"+esc(result.name)+"</b>.
+Montant : "+money(result.amount)+" · Frais : "+money(result.fee),{parse_mode:"HTML"});
+  return;
+ }
+ const banks=await pool.query<{id:number;name:string;description:string;min_level:number;min_reputation:number;fee_rate:number;contact_name:string|null}>(
+  "SELECT b.id,b.name,b.description,b.min_level,b.min_reputation,b.fee_rate,n.display_name AS contact_name FROM city_criminal_banks b LEFT JOIN npc_characters n ON n.id=b.contact_npc_id WHERE b.active=TRUE ORDER BY b.id");
+ const lines=banks.rows.map(x=>{const eligible=access(x);return (eligible?"🟢":"🔒")+" <b>#"+x.id+" · "+esc(x.name)+"</b>
+"+esc(x.description)+"
+Contact : "+esc(x.contact_name??"Non communiqué")+"
+Accès : niveau "+x.min_level+", réputation "+x.min_reputation+(x.id===2?", parcours Underworld":"")+" · Frais : "+x.fee_rate+" % par opération";});
+ const accounts=await pool.query<{id:number;name:string;balance:string}>("SELECT b.id,b.name,a.balance::text FROM city_criminal_accounts a JOIN city_criminal_banks b ON b.id=a.bank_id WHERE a.player_id=$1 ORDER BY b.id",[p.id]);
+ const history=await pool.query<{name:string;operation:string;gross_amount:string;fee_amount:string;created_at:Date}>("SELECT b.name,t.operation,t.gross_amount::text,t.fee_amount::text,t.created_at FROM city_criminal_bank_transactions t JOIN city_criminal_banks b ON b.id=t.bank_id WHERE t.player_id=$1 ORDER BY t.created_at DESC LIMIT 5",[p.id]);
+ await ctx.reply("<b>🕶️ RÉSEAU BANCAIRE CLANDESTIN</b>
+
+"+(lines.join("
+
+")||"Aucune banque disponible.")+"
+
+<b>Tes comptes</b>
+"+(accounts.rows.map(x=>"#"+x.id+" · "+esc(x.name)+" : "+money(x.balance)).join("
+")||"Aucun compte clandestin.")+"
+
+<b>Dernières opérations</b>
+"+(history.rows.map(x=>esc(x.name)+" · "+(x.operation==="deposit"?"Dépôt":"Retrait")+" "+money(x.gross_amount)+" · frais "+money(x.fee_amount)+" · "+new Date(x.created_at).toLocaleDateString("fr-FR")).join("
+")||"Aucune opération.")+"
+
+/crimebank open ID
+/crimebank talk ID
+/crimebank deposit ID montant
+/crimebank withdraw ID montant",{parse_mode:"HTML"});
 }
 
 export async function blackMarketCommand(ctx:Context){
