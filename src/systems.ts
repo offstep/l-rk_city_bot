@@ -16,7 +16,7 @@ export async function sendCommand(ctx:Context){
   await c.query("BEGIN");
   const locked=await c.query<{id:string;display_name:string;bank_balance:string;username:string|null}>("SELECT id,display_name,bank_balance::text,username FROM players WHERE id=$1 OR LOWER(username)=LOWER($2) ORDER BY id FOR UPDATE",[p.id,username]);
   const sender=locked.rows.find(x=>x.id===p.id);
-  const recipient=locked.rows.find(x=>x.id!==p.id&&x.username?.toLowerCase()===username.toLowerCase());
+  const recipient=locked.rows.find(x=>x.username?.toLowerCase()===username.toLowerCase());
   if(!recipient){await c.query("ROLLBACK");await ctx.reply("Destinataire introuvable. Vérifie son @pseudo : il doit avoir lancé /start dans LÜRK CITY.");return;}
   if(recipient.id===p.id){await c.query("ROLLBACK");await ctx.reply("Tu ne peux pas te faire un virement à toi-même.");return;}
   if(!sender||BigInt(sender.bank_balance)<amount){await c.query("ROLLBACK");await ctx.reply("Solde bancaire insuffisant. Consulte /bank pour voir ton compte.");return;}
