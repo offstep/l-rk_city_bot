@@ -75,7 +75,7 @@ bot.command("economy",economyCommand);
 bot.command("properties",propertiesCommand);
 bot.command("property",propertyCommand);
 bot.command("business",createBusinessCommand);
-bot.command("biz",businessManageCommand);
+bot.command("biz",ctx=>businessManageCommand(ctx));
 bot.command("contracthit",criminalContractCommand);
 bot.command("crime",crimeCommand);
 bot.command("police",policeCommand);
