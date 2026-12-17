@@ -1,4 +1,4 @@
-export type DialogueChoice = "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"draw_weapon"|"deescalate";
+export type DialogueChoice = "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"draw_weapon"|"deescalate"|"observe"|"ask_witness"|"call_security";
 export type RelationshipDelta = {trust:number;respect:number;affinity:number;fear:number};
 export type ReplyContext = {
  npcName:string;role:string;temperament:string;category:string;choice:DialogueChoice;
@@ -24,6 +24,9 @@ export function relationshipDelta(choice:DialogueChoice,temperament:string):Rela
   case "challenge":return guarded?{trust:-3,respect:1,affinity:-1,fear:2}:{trust:1,respect:2,affinity:0,fear:0};
   case "draw_weapon":return {trust:-10,respect:-6,affinity:-8,fear:20};
   case "deescalate":return {trust:4,respect:3,affinity:1,fear:-6};
+  case "observe":return {trust:0,respect:2,affinity:0,fear:0};
+  case "ask_witness":return {trust:1,respect:2,affinity:0,fear:0};
+  case "call_security":return {trust:0,respect:0,affinity:-1,fear:4};
  }
 }
 export function buildNpcReply(c:ReplyContext):string{
@@ -46,7 +49,10 @@ export function buildNpcReply(c:ReplyContext):string{
   challenge:guarded?["Tu prends des risques avec tes questions. Choisis mieux tes mots.","Tu veux me mettre à l'épreuve ? Ce n'est peut-être pas le meilleur endroit pour ça."]:["J'aime les gens qui vont droit au but. Quelle est ta vraie question ?","Tu veux une réponse franche ? Alors écoute bien."],
   prove:["Les actes parleront pour toi. Je vais retenir cette conversation.","D'accord. Une occasion se présentera peut-être plus vite que tu ne le crois."],
   draw_weapon:["Tu viens de franchir une limite. Range ça, maintenant.","Tu crois vraiment que brandir une arme va régler cette conversation ?"],
-  deescalate:["C'est mieux. On peut encore parler calmement.","Tu as fait le bon choix. Reprenons depuis le début."]
+  deescalate:["C'est mieux. On peut encore parler calmement.","Tu as fait le bon choix. Reprenons depuis le début."],
+  observe:["Tu prends le temps de regarder autour de toi. C'est plus prudent que de tirer des conclusions trop vite.","Tu observes les réactions et les détails du lieu avant de répondre."],
+  ask_witness:["Je ne veux pas être mêlé à ça… mais j'ai remarqué quelque chose.","Je peux te dire ce que j'ai vu, mais ne cite pas mon nom."],
+  call_security:["La sécurité est prévenue. Restons calmes et laissons les agents clarifier la situation.","Les agents arrivent pour séparer les personnes et recueillir les versions."]
  };
  let reply=pick(lines[c.choice]);
  if(c.mode==="recruit"&&c.choice==="prove")reply=trusted?"Tu as déjà montré une certaine constance. Je peux envisager de te confier une première tâche.":"Tu veux faire tes preuves ? Très bien. Je jugerai tes actes, pas tes promesses. Commence par te rendre utile et ne mets personne en danger.";
