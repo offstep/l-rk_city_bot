@@ -102,16 +102,30 @@ export function worldSelectionKeyboard(){
 }
 export async function chooseWorldCommand(ctx:Context,key:string){
  if(!ctx.from)return;
- const world=worlds.find(w=>w.key===key);if(!world){await ctx.answerCbQuery("Univers invalide.");return;}
- const c=await pool.connect();
+ const world=worlds.find(w=>w.key===key);
+ if(!world){await ctx.answerCbQuery("Univers invalide.");return;}
+ // Acknowledge the tap immediately: Telegram buttons must stop loading at once.
+ await ctx.answerCbQuery("Enregistrement de ton univers…");
+ const client=await pool.connect();
  try{
-  await c.query("BEGIN");
-  const r=await c.query<{name:string;slug:string}>(`UPDATE players p SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3 FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND p.home_world_id IS NULL AND d.world_class=$3 RETURNING d.name,d.slug`,[ctx.from.id,world.defaultDistrict,world.key]);
-  if(!r.rows[0]){await c.query("ROLLBACK");const e=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);await ctx.answerCbQuery(e.rows[0]?.world_class?"Ton univers est déjà verrouillé.":"Choix impossible.");return;}
-  await c.query("INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",[ctx.from.id,world.key]);
-  await c.query("COMMIT");await ctx.answerCbQuery("Univers verrouillé.");
-  await ctx.reply("<b>"+world.label+"</b>\nTu commences à "+safe(r.rows[0].name)+".\n\n"+world.description+"\n\nTon univers est permanent, mais tu peux voyager librement dans toutes les villes de LÜRK CITY. Pour changer d'univers, utilise /worldchange : une peine de prison et une remise à zéro s'appliquent.",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("🗺️ Explorer toutes les villes","quick:city")],[Markup.button.callback("🏙️ Ouvrir le menu","quick:menu")]])});
- }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+  await client.query("BEGIN");
+  const r=await client.query<{name:string;slug:string}>(`UPDATE players p SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3 FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND p.home_world_id IS NULL AND d.world_class=$3 RETURNING d.name,d.slug`,[ctx.from.id,world.defaultDistrict,world.key]);
+  if(!r.rows[0]){
+   await client.query("ROLLBACK");
+   const e=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);
+   await ctx.reply(e.rows[0]?.world_class
+    ? "🔒 Ton univers est déjà enregistré. Ce choix ne peut pas être modifié ici."
+    : "⚠️ Impossible d'enregistrer ce choix. Vérifie que ton personnage est créé avec /start, puis réessaie.");
+   return;
+  }
+  await client.query("INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",[ctx.from.id,world.key]);
+  await client.query("COMMIT");
+  await ctx.reply("<b>"+world.label+"</b>\nTu commences ton aventure à <b>"+safe(r.rows[0].name)+"</b>.\n\n"+world.description+"\n\nTon univers d'origine est permanent. Tu peux néanmoins explorer librement les 18 villes de LÜRK CITY. Un transfert vers un autre univers n'est possible que par le système spécial de changement d'univers, avec une peine de prison et une remise à zéro.",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("🗺️ Explorer les villes","quick:city")],[Markup.button.callback("🏙️ Ouvrir le menu","quick:menu")]])});
+ }catch(error){
+  await client.query("ROLLBACK").catch(()=>undefined);
+  console.error("[world-selection] Failed to save selection:",error instanceof Error?error.message:"unknown error");
+  await ctx.reply("⚠️ Une erreur a empêché l'enregistrement de ton univers. Réessaie avec les boutons ci-dessous.",{...worldSelectionKeyboard()});
+ }finally{client.release();}
 }
 export async function worldSelectionGate(ctx:Context):Promise<boolean>{
  if(!ctx.from)return false;
