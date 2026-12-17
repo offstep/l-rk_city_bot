@@ -13,7 +13,7 @@ export async function sendCommand(ctx:Context){
  const username=(target??"").replace(/^@/,"").trim();
  if(!username){await ctx.reply("Utilisation : /transfer @pseudo montant [cash|bank]\nOu crypto : /transfer @pseudo crypto BTC quantité");return;}
  const cryptoMode=(modeOrAmount??"").toLowerCase()==="crypto";
- const amount=cryptoMode?0n:(modeOrAmount&&/^\\d{1,15}$/.test(modeOrAmount)?BigInt(modeOrAmount):0n);
+ const amount=cryptoMode?0n:(modeOrAmount&&/^\d{1,15}$/.test(modeOrAmount)?BigInt(modeOrAmount):0n);
  const source=(amountOrAsset??"bank").toLowerCase();
  if(!cryptoMode&&(amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER)||!["cash","bank"].includes(source))){
   await ctx.reply("Utilisation : /transfer @pseudo montant cash\n/transfer @pseudo montant bank\nExemple crypto : /transfer @pseudo crypto BTC 2");return;
@@ -21,7 +21,7 @@ export async function sendCommand(ctx:Context){
  if(cryptoMode){
   const symbol=(amountOrAsset??"").toUpperCase();
   const quantityRaw=quantityOrSource;
-  const quantity=quantityRaw&&/^\\d{1,18}$/.test(quantityRaw)?BigInt(quantityRaw):0n;
+  const quantity=quantityRaw&&/^\d{1,18}$/.test(quantityRaw)?BigInt(quantityRaw):0n;
   if(!/^[A-Z0-9]{2,12}$/.test(symbol)||quantity<=0n){await ctx.reply("Utilisation : /transfer @pseudo crypto BTC quantité (quantité entière).");return;}
   const c=await pool.connect();try{
    await c.query("BEGIN");
@@ -39,7 +39,7 @@ export async function sendCommand(ctx:Context){
    await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'crypto_transfer',$4)",[p.id,recipient.id,quantity.toString(),symbol]);
    await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crypto_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,symbol,quantity:quantity.toString()})]);
    await c.query("COMMIT");
-   await ctx.reply("<b>✓ TRANSFERT CRYPTO EFFECTUÉ</b>\\nDestinataire : "+esc(recipient.display_name)+"\\nActif : <b>"+esc(symbol)+"</b>\\nQuantité : <b>"+quantity.toString()+"</b>",{parse_mode:"HTML"});
+   await ctx.reply("<b>✓ TRANSFERT CRYPTO EFFECTUÉ</b>\nDestinataire : "+esc(recipient.display_name)+"\nActif : <b>"+esc(symbol)+"</b>\nQuantité : <b>"+quantity.toString()+"</b>",{parse_mode:"HTML"});
   }catch(e){await c.query("ROLLBACK");console.error("[money] crypto transfer failed",e);await ctx.reply("Le transfert crypto n'a pas abouti. Aucun débit n'a été conservé.");}finally{c.release();}
   return;
  }
@@ -58,7 +58,7 @@ export async function sendCommand(ctx:Context){
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'money_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,amount:amount.toString(),source})]);
   await c.query("COMMIT");
   const newBalance=balance-amount;
-  await ctx.reply("<b>✓ TRANSFERT EFFECTUÉ</b>\\nDestinataire : "+esc(recipient.display_name)+"\\nOrigine : "+(source==="cash"?"Espèces":"Compte bancaire")+"\\nMontant : <b>"+money(amount)+"</b>\\nNouveau solde : <b>"+money(newBalance)+"</b>",{parse_mode:"HTML"});
+  await ctx.reply("<b>✓ TRANSFERT EFFECTUÉ</b>\nDestinataire : "+esc(recipient.display_name)+"\nOrigine : "+(source==="cash"?"Espèces":"Compte bancaire")+"\nMontant : <b>"+money(amount)+"</b>\nNouveau solde : <b>"+money(newBalance)+"</b>",{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[money] transfer failed",e);await ctx.reply("Le virement n'a pas abouti. Aucun débit n'a été conservé.");}finally{c.release();}
 }
 
