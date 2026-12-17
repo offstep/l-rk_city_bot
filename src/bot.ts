@@ -3,6 +3,7 @@ import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
+import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
@@ -18,7 +19,7 @@ import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import {
- businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,populationCommand,
+ businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,
  leaderboardCommand,menuCommand,newsCommand,
  profileCommand,startCommand,workCommand
 } from "./commands.js";
@@ -50,6 +51,10 @@ bot.command("city",cityCommand);
 bot.command("travel",async ctx=>{await travelCommand(ctx);await maybePolicePatrol(ctx);await maybeNpcIntervention(ctx,"travel");});
 bot.command("top",leaderboardCommand);
 bot.command("businesses",businessesCommand);
+bot.command("npccompanies",npcCompaniesCommand);
+bot.command("economy",economyCommand);
+bot.command("properties",propertiesCommand);
+bot.command("property",propertyCommand);
 bot.command("business",createBusinessCommand);
 bot.command("biz",businessManageCommand);
 bot.command("contracthit",criminalContractCommand);
