@@ -26,7 +26,8 @@ const keyboard = () => Markup.inlineKeyboard([
  [Markup.button.callback("⚒️ Travailler","menu:work"),Markup.button.callback("🎁 Prime quotidienne","menu:daily")],
  [Markup.button.callback("🗺️ Explorer la ville","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
  [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("🏴 Organisations","menu:organizations")],
- [Markup.button.callback("🏦 Banque","menu:bank"),Markup.button.callback("🕶️ Banque clandestine","menu:crimebank")],
+ [Markup.button.callback("🏦 Banque","menu:bank"),Markup.button.callback("💸 Faire un virement","menu:transfer")],
+ [Markup.button.callback("🕶️ Banque clandestine","menu:crimebank")],
  [Markup.button.callback("🌑 Marché noir","menu:blackmarket")],
  [Markup.button.callback("🏛️ Institutions","menu:institutions"),Markup.button.callback("👥 Population","menu:population")],
  [Markup.button.callback("🕶️ Réseaux criminels","menu:gangs"),Markup.button.callback("🎯 Missions","menu:missions")],
@@ -75,51 +76,13 @@ export async function startCommand(ctx:Context){
   }
   await ctx.telegram.setMyCommands([
    {command:"start",description:"Créer ou retrouver ton citoyen"},
-   {command:"menu",description:"Ouvrir le centre de contrôle"},
-   {command:"help",description:"Afficher toutes les commandes"},
-   {command:"profile",description:"Consulter ton dossier citoyen"},
-   {command:"path",description:"Choisir ou consulter ton parcours"},
-   {command:"daily",description:"Récupérer ta prime quotidienne"},
-   {command:"work",description:"Effectuer un service rémunéré"},
-   {command:"career",description:"Consulter ton parcours professionnel"},
-   {command:"jobaccept",description:"Accepter une offre d'emploi"},
-   {command:"transfer",description:"Faire un virement à un joueur"},
-   {command:"bank",description:"Compte bancaire, crédits et échéances"},
-   {command:"crimebank",description:"Accéder aux banques clandestines"},
-   {command:"blackmarket",description:"Consulter le marché noir"},
-   {command:"pay",description:"Effectuer un paiement"},
-   {command:"history",description:"Consulter tes transactions"},
-   {command:"contracts",description:"Consulter tes contrats quotidiens"},
-   {command:"contract",description:"Réclamer une récompense de contrat"},
-   {command:"city",description:"Explorer les quartiers"},
-   {command:"travel",description:"Te déplacer dans la ville"},
-   {command:"top",description:"Voir le classement des citoyens"},
-   {command:"businesses",description:"Découvrir les entreprises des joueurs"},
-   {command:"business",description:"Fonder une entreprise après progression"},
-   {command:"biz",description:"Gérer ton entreprise"},
-   {command:"org",description:"Fonder une organisation de joueurs"},
-   {command:"orgs",description:"Lister les organisations de joueurs"},
-   {command:"found",description:"Fonder une institution privée"},
-   {command:"institutions",description:"Lister les institutions privées"},
-   {command:"gangs",description:"Découvrir les réseaux criminels"},
-   {command:"street",description:"Effectuer une mission de rue"},
-   {command:"gangoffers",description:"Voir les propositions de recrutement"},
-   {command:"gangjoin",description:"Accepter une proposition de gang"},
-   {command:"contracthit",description:"Contrats privés et négociations"},
-   {command:"crime",description:"Braquages, cyber-défis et crimes fictifs"},
-   {command:"police",description:"Consulter ton dossier de police"},
-   {command:"jail",description:"Consulter ta détention ou payer la caution"},
-   {command:"court",description:"Audience, avocat et casier judiciaire"},
-   {command:"scene",description:"Générer une scène de vie en ville"},
-   {command:"lawyer",description:"Parler à un avocat fictif"},
-   {command:"dialogue",description:"Rencontrer un habitant ou interlocuteur"},
-   {command:"npc",description:"Rencontrer les personnages non-joueurs"},
-   {command:"relations",description:"Consulter les relations entre PNJ"},
-   {command:"population",description:"Voir les habitants et les joueurs"},
-   {command:"titles",description:"Voir les titres et distinctions"},
-   {command:"missions",description:"Voir les missions et opportunités"},
-   {command:"intel",description:"Consulter les renseignements"},
-   {command:"news",description:"Lire les actualités"}
+   {command:"menu",description:"Ouvrir le menu du jeu"},
+   {command:"profile",description:"Voir ton personnage"},
+   {command:"bank",description:"Voir ton compte et tes crédits"},
+   {command:"transfer",description:"Envoyer de l'argent à un joueur"},
+   {command:"daily",description:"Récupérer ta prime"},
+   {command:"work",description:"Travailler et gagner de l'argent"},
+   {command:"help",description:"Aide rapide"}
   ]);
  } catch (error) {
   console.warn("[telegram] Unable to sync command menu", error instanceof Error ? error.message : "unknown error");
@@ -266,18 +229,11 @@ export async function populationCommand(ctx:Context){
 
 export async function helpCommand(ctx:Context){
  const sections=[
-  "<b>👤 PERSONNAGE & NAVIGATION</b>\n/start — créer ou retrouver ton citoyen\n/menu — ouvrir le centre de contrôle\n/profile — consulter ton dossier, tes finances et ton statut\n/stats — consulter tes 10 caractéristiques et ta réputation\n/path — afficher les parcours disponibles\n/path corporate — parcours citoyen et salarié\n/path high_society — parcours dirigeant (conditions requises)\n/path underworld — parcours clandestin (affiliation requise)\n/top — classement des citoyens\n/titles — consulter les titres et leurs conditions\n/population — statistiques des habitants et joueurs",
-  "<b>🕶️ BANQUES CLANDESTINES</b>\n/crimebank — consulter les banques clandestines et leurs conditions\n/crimebank open ID — ouvrir un compte (accès requis)\n/crimebank talk ID — rencontrer le contact PNJ\n/crimebank deposit ID montant — déposer avec frais\n/crimebank withdraw ID montant — retirer avec frais",
-  "<b>💵 ARGENT & ACTIVITÉ</b>\n/bank — consulter ton compte, tes crédits et échéances\n/bank loan montant [7|14|30] — demander un crédit\n/bank repay ID montant — rembourser un crédit\n/transfer @pseudo montant [motif] — faire un virement\n/daily — récupérer la prime quotidienne (+500 ₡, +25 XP, énergie)\n/work — effectuer un service rémunéré (délai de 4 h)\n/pay npc nom montant [motif] — payer un PNJ\n/pay business ID montant [motif] — payer une entreprise\n/history — consulter tes dernières transactions\n/contracts — afficher tes contrats quotidiens\n/contract claim CODE — réclamer une récompense terminée",
-  "<b>🗺️ VILLE & INFORMATIONS</b>\n/city — consulter les quartiers\n/travel quartier — changer de quartier (50 ₡)\n/news — lire les actualités de la ville\n/missions — découvrir les événements et opportunités\n/intel — consulter les renseignements disponibles\n/businesses — explorer les entreprises fondées par les joueurs",
-  "<b>💼 EMPLOI & ENTREPRISE</b>\n/career — consulter ton emploi, ton grade et tes offres\n/career quit — démissionner de ton poste actuel\n/jobaccept ID — accepter une offre d'emploi reçue\n/business create Nom | Secteur | Description — fonder une entreprise (niveau 10 et réputation 50)\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services — publier un poste (propriétaire)\n/biz staff ID — consulter l'équipe (propriétaire)\n/biz promote ID_SALARIE — promouvoir un salarié (propriétaire)\n/biz payroll ID — régler la paie mensuelle (propriétaire)\n/biz invest ID montant — investir dans la trésorerie\n/biz hire ID Nom Poste Salaire — recruter un salarié directement\n/biz project ID Titre Description Capital — créer un projet\n/biz partner ID_ENTREPRISE ID_PARTENAIRE Conditions — proposer un partenariat",
-  "<b>🏴 ORGANISATIONS & INSTITUTIONS</b>\n/orgs — lister les organisations de joueurs\n/org create gang | Nom | Description — fonder un gang\n/org create cartel | Nom | Description — fonder un cartel\n/org create mafia | Nom | Description — fonder une mafia\n/org create corporation | Nom | Description — fonder une corporation\n/org create association | Nom | Description — fonder une association\nCoût d'une organisation : 500 000 ₡ (niveau 15 et réputation 100)\n/found bank | Nom | Description — fonder une banque privée\n/found exchange | Nom | Description — fonder une place d'échange\n/found media | Nom | Description — fonder un média\n/found security | Nom | Description — fonder une société de sécurité\n/found hospital | Nom | Description — fonder un hôpital\n/found university | Nom | Description — fonder une université\nCoût d'une institution : 25 000 ₡\n/institutions — lister les institutions privées",
-  "<b>🌒 RÉSEAUX & RECRUTEMENT</b>\n/gangs — découvrir les réseaux criminels et leurs dirigeants\n/street — tenter une mission de rue (délai de 30 min)\n/gangoffers — consulter les propositions de recrutement\n/gangjoin ID — accepter une proposition de gang\nLes recruteurs te repèrent selon ta progression : aucune affiliation de haut rang n'est offerte au départ.",
-  "<b>🎭 BRAQUAGES, CYBER & CRIMES PLANIFIÉS</b>\n/crime list — voir les scénarios fictifs disponibles\n/crime start robbery — braquage narratif (niveau 3, Underworld)\n/crime start cyber — mini-jeu cyber fictif (niveau 5, Underworld)\n/crime start heist | Lieu fictif — crime planifié en équipe (niveau 8 + organisation)\n/crime status — consulter ton opération\n/crime choose ID A|B — choisir la suite du scénario\n/crime abandon — abandonner une opération\nLes défis cyber sont abstraits : aucune vraie cible, intrusion ou technique informatique.\n\n<b>🕵️ PNJ, RELATIONS & CONTRATS PRIVÉS</b>\n/npc — consulter les personnages connus\n/npc Raymond — rechercher Raymond Reddington\n/npc Dembe — rechercher Dembe Zuma\n/relations — consulter les relations entre PNJ\n/contracthit list — afficher les demandes de contrat ouvertes\n/contracthit create TYPE | Cible fictive | Brief | Budget — déposer une demande (Corporate/Haute Société)\n/contracthit offer ID Prix Proposition — proposer un tarif (Underworld)\n/contracthit accept ID_OFFRE — accepter une offre reçue (client)",
-  "<b>🚔 POLICE, ENQUÊTES & PRISON</b>\n/police — consulter ton niveau de recherche et les rapports\n/jail status — consulter ta détention et le temps restant\n/jail bail — payer ta caution si tu as les fonds\n/jail rules — lire les règles de détention\nLa police peut ouvrir une enquête ou t’interpeller lorsque ton niveau de recherche augmente. En détention, les activités de progression sont suspendues.\n\n",
-  "<b>⚖️ JUSTICE & CASIER JUDICIAIRE</b>\n/court — consulter ton affaire et la prochaine audience\n/court lawyer — engager un avocat (1 500 ₡)\n/court plead contest — contester les accusations\n/court plead guilty — reconnaître les faits\n/court hearing — assister à l’audience après le délai prévu\n/court record — consulter ton casier judiciaire\nLes décisions sont simulées et dépendent notamment de la défense, de la réputation et de ton choix de plaider.\n\n",
-  "<b>🎭 VIE QUOTIDIENNE & DIALOGUES</b>\n/scene — générer une scène vivante dans ton quartier\n/lawyer — consulter un avocat fictif pour une scène de jeu\n/dialogue — obtenir une réplique (police, presse, entreprise, rue)\nLes dialogues sont générés localement à partir d’une grande bibliothèque de fragments combinables, sans connexion IA.\n\n",
-  "<b>🧭 AIDE & ASTUCES</b>\n/help — afficher ce guide complet\nLes commandes avec ID utilisent l'identifiant affiché par la ville. Les actions réservées aux propriétaires, clients ou membres d'une organisation vérifient automatiquement tes droits.\nUtilise /menu pour accéder rapidement aux sections principales."
+  "<b>🚀 BIEN DÉMARRER</b>\n/menu — ouvrir le menu avec les boutons\n/profile — voir ton personnage\n/daily — récupérer ta prime\n/work — gagner de l'argent",
+  "<b>💸 ARGENT</b>\n/bank — consulter ton compte et tes crédits\n/transfer @pseudo 500 — envoyer 500 ₡ à un joueur\n/transfer @pseudo 500 Cadeau — ajouter un motif\n/history — voir les derniers mouvements",
+  "<b>🏙️ VIE EN VILLE</b>\n/city — explorer les quartiers\n/travel central — changer de quartier\n/career — consulter ta carrière\n/businesses — découvrir les entreprises\n/missions — voir les opportunités",
+  "<b>🌑 ACTIVITÉS SPÉCIALES</b>\n/crimebank — banques clandestines\n/blackmarket — marché noir\n/gangs — réseaux criminels\n/crime — opérations et scénarios\n/police, /jail, /court — justice et sécurité",
+  "<i>Les actions avancées sont accessibles depuis /menu. Les commandes essentielles restent visibles dans le menu Telegram.</i>"
  ];
- await long(ctx,head("📖","Guide complet des commandes"),sections);
+ await long(ctx,head("📖","Aide rapide LÜRK CITY"),sections);
 }
