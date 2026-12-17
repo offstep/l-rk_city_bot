@@ -38,6 +38,7 @@ bot.command("profile",profileCommand);
 bot.command("bank",bankCommand);
 bot.command("crimebank",criminalBankCommand);
 bot.command("blackmarket",blackMarketCommand);
+bot.command("market",blackMarketCommand); // raccourci simple du marché noir
 bot.command("missions",cityMissionsCommand);
 bot.command("mission",async ctx=>{const t=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/);if(t[1]==="claim")await claimCityMissionCommand(ctx);else await cityMissionsCommand(ctx);});
 bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
