@@ -158,7 +158,7 @@ async function professionWork(ctx:Context){
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'profession_work',$2::jsonb)",[p.id,JSON.stringify({profession:prof.profession,mission:mission.title,objective:mission.objective,reward,xp})]);
   await c.query("COMMIT");
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
- await ctx.reply("<b>✅ MISSION TERMINÉE</b>\n"<b>"+mission.title+"</b>\\n"+mission.objective+"\n💰 +"+reward.toLocaleString("fr-FR")+" ₡\n⭐ +"+xp+" XP métier · +10 XP citoyen · +1 réputation",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("📊 Mon métier","quick:profession")],[Markup.button.callback("🏙️ Menu","quick:menu")]])});
+ await ctx.reply("<b>✅ MISSION TERMINÉE</b>\n<b>"+mission.title+"</b>\n"+mission.objective+"\n💰 +"+reward.toLocaleString("fr-FR")+" ₡\n⭐ +"+xp+" XP métier · +10 XP citoyen · +1 réputation",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("📊 Mon métier","quick:profession")],[Markup.button.callback("🏙️ Menu","quick:menu")]])});
 }
 async function lawyerCases(ctx:Context){
  const p=await getPlayer(ctx);if(!p)return;
