@@ -1,4 +1,5 @@
 import type { Context } from "telegraf";
+import { Markup } from "telegraf";
 import { pool } from "./db.js";
 import { buildInstallmentPlan, calculateCreditLimit, calculateLatePenalty, calculateTotalDue, resolveCreditTerms } from "./credit_logic.js";
 import { calculateMarketPrice, calculateMarketResale, marketDiscountLabel } from "./market_logic.js";
@@ -37,10 +38,10 @@ async function refreshLoanPenalties(playerId:string){
 }
 
 
-export async function bankCommand(ctx:Context){
+export async function bankCommand(ctx:Context,override?:{op:string;a?:string;b?:string}){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  await refreshLoanPenalties(p.id);
- const [op,a,b]=args(ctx);
+ const parsed=args(ctx);const [op,a,b]=override?[override.op,override.a,override.b]:parsed;
  if(op==="deposit"||op==="withdraw"){
   const n=a&&/^\d{1,15}$/.test(a)?BigInt(a):0n;if(n<=0n){await ctx.reply("Usage : /bank deposit 500 ou /bank withdraw 500");return;}
   const result=await withTx(async c=>{const r=await c.query<{cash:string;bank_balance:string}>("SELECT cash::text,bank_balance::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);const x=r.rows[0];if(!x)return "missing";if(op==="deposit"){if(BigInt(x.cash)<n)return "funds";await c.query("UPDATE players SET cash=cash-$1,bank_balance=bank_balance+$1 WHERE id=$2",[n.toString(),p.id]);}else{if(BigInt(x.bank_balance)<n)return "funds";await c.query("UPDATE players SET bank_balance=bank_balance-$1,cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);}await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,$2,$3)",[p.id,"bank_"+op,JSON.stringify({amount:n.toString()})]);return "ok";});
@@ -143,9 +144,23 @@ export async function bankCommand(ctx:Context){
  }
  const loans=await pool.query<{id:string;principal:string;remaining:string;penalty_balance:string;interest_rate:number;term_days:number;due_at:Date;status:string;next_due:Date|null;next_amount:string|null}>(
   "SELECT l.id,l.principal::text,l.remaining::text,l.penalty_balance::text,l.interest_rate,l.term_days,l.due_at,l.status,(SELECT i.due_at FROM city_player_loan_installments i WHERE i.loan_id=l.id AND i.amount_paid<i.amount_due ORDER BY i.installment_no LIMIT 1) AS next_due,(SELECT (i.amount_due-i.amount_paid)::text FROM city_player_loan_installments i WHERE i.loan_id=l.id AND i.amount_paid<i.amount_due ORDER BY i.installment_no LIMIT 1) AS next_amount FROM city_player_loans l WHERE l.player_id=$1 AND l.status IN ('active','defaulted') ORDER BY l.due_at",[p.id]);
- await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\nEspèces : "+money(p.cash)+"\nCompte courant : "+money(p.bank_balance)+"\n\n<b>Crédits</b>\n"+(loans.rows.map(x=>"#"+x.id+" · "+(x.status==="defaulted"?"⚠️ EN DÉFAUT":"EN COURS")+"\nCapital initial : "+money(x.principal)+" · Intérêt : "+x.interest_rate+" % · Durée : "+x.term_days+" jours\nProchaine échéance : "+(x.next_due?new Date(x.next_due).toLocaleDateString("fr-FR")+" · "+money(x.next_amount??"0"):"aucune")+"\nReste à payer : "+money(x.remaining)+" · Pénalités : "+money(x.penalty_balance)).join("\n\n")||"Aucun crédit en cours.")+"\n\n<b>Offres disponibles</b>\n7 jours : 6 % · 14 jours : 10 % · 30 jours : 16 %\nLimite estimée : "+money(calculateCreditLimit(p.level,p.reputation))+"\n\n/bank deposit montant\n/bank withdraw montant\n/bank transfer @pseudo montant\n/bank loan montant [7|14|30]\n/bank repay ID montant\n/bank — consulter le compte",{parse_mode:"HTML"});
+ const bankKeyboard=Markup.inlineKeyboard([
+  [Markup.button.callback("➕ Déposer 500","bank:deposit:500"),Markup.button.callback("➕ 2 000","bank:deposit:2000")],
+  [Markup.button.callback("➖ Retirer 500","bank:withdraw:500"),Markup.button.callback("➖ 2 000","bank:withdraw:2000")],
+  [Markup.button.callback("💳 Crédit 1 000 · 7 j","bank:loan:1000:7"),Markup.button.callback("💳 Crédit 5 000 · 14 j","bank:loan:5000:14")],
+  [Markup.button.callback("📋 Mes contrats","quick:contracts"),Markup.button.callback("🏙️ Menu","quick:menu")]
+ ]);
+ await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\n<code>━━━━━━━━━━━━━━━━</code>\n💵 Espèces : <b>"+money(p.cash)+"</b>\n🏦 Compte courant : <b>"+money(p.bank_balance)+"</b>\n\n<b>💳 CRÉDITS EN COURS</b>\n"+(loans.rows.map(x=>"#"+x.id+" · "+(x.status==="defaulted"?"⚠️ EN DÉFAUT":"EN COURS")+"\nCapital : "+money(x.principal)+" · "+x.interest_rate+" % · "+x.term_days+" j\nProchaine échéance : "+(x.next_due?new Date(x.next_due).toLocaleDateString("fr-FR")+" · "+money(x.next_amount??"0"):"aucune")+"\nReste : <b>"+money(BigInt(x.remaining)+BigInt(x.penalty_balance))+"</b>").join("\n\n")||"Aucun crédit en cours.")+"\n\n<b>OFFRES</b> · 7 j : 6 % · 14 j : 10 % · 30 j : 16 %\nLimite de crédit : <b>"+money(calculateCreditLimit(p.level,p.reputation))+"</b>\n\n<i>Choisis une opération rapide ci-dessous. Les commandes restent disponibles pour les autres montants et virements.</i>",{parse_mode:"HTML",...bankKeyboard});
 }
 
+export async function bankCallback(ctx:Context){
+ const data=ctx.callbackQuery&&"data" in ctx.callbackQuery?ctx.callbackQuery.data:"";
+ await ctx.answerCbQuery();
+ const parts=data.split(":");
+ if(parts[1]==="deposit"||parts[1]==="withdraw"){const amount=parts[2]??"";if(!/^\d{1,15}$/.test(amount))return;return bankCommand(ctx,{op:parts[1]!,a:amount});}
+ if(parts[1]==="loan"){const amount=parts[2]??"",days=parts[3]??"7";if(!/^\d{1,12}$/.test(amount)||!["7","14","30"].includes(days))return;return bankCommand(ctx,{op:"loan",a:amount,b:days});}
+ return bankCommand(ctx);
+}
 
 export async function criminalBankCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
