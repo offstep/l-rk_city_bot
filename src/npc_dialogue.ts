@@ -91,13 +91,21 @@ export async function npcDialogueStart(ctx:Context,mode:Mode,id:string){
  const e=await load(ctx,id);
  if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
  if(e.status!=="open"){await ctx.answerCbQuery("Cette conversation est terminée.",{show_alert:true});return;}
- const opening=e.memories.length
+ let opening=e.memories.length
   ? `« ${e.memories[0]!.summary}. Je me souviens de toi. Qu'est-ce qui t'amène ? »`
   : mode==="talk"
    ? "« Tu voulais me parler ? Je t'écoute. »"
    : mode==="recruit"
     ? "« Tu souhaites rejoindre mon réseau ? Dis-moi d'abord ce que tu peux apporter. »"
     : "« Tu veux négocier avec moi ? Très bien. Qu'as-tu à proposer ? »";
+ const scene=e.encounter_context??{};
+ if(scene.event)opening+=/dembe/i.test(e.display_name)
+  ? " Dembe a remarqué l'agitation liée à "+scene.event.title+" et garde un œil sur les alentours."
+  : " "+e.display_name+" fait référence à l'incident en cours : "+scene.event.title+".";
+ if(scene.guardsPresent)opening+=" La présence des agents rend la conversation plus prudente.";
+ else if(scene.witnessesPresent)opening+=" Des regards se tournent parfois vers vous ; les gens autour semblent suivre la discussion.";
+ if(scene.nearbyNpcCount===0&&scene.local)opening+=" Le secteur paraît calme et "+e.display_name+" semble être seul pour le moment.";
+
  await pool.query(
   `INSERT INTO npc_player_relationships(player_id,npc_id,familiarity,interaction_count,last_interaction_at)
    VALUES($1,$2,1,1,NOW())
