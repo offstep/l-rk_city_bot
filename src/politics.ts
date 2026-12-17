@@ -70,7 +70,7 @@ const officeRules=(t:string)=>t==="president"
  :t==="legislative"
  ?"Pouvoirs : déposer des propositions de loi et participer au contrôle législatif. Limites : pas de décret présidentiel ni de gestion locale d'un district."
  :"Pouvoirs : proposer un plan local pour son district et remonter les besoins des habitants. Limites : compétence limitée à son district, sans pouvoir national ni législatif.";
-export async function populationCommand(ctx:Context){
+export async function demographyCommand(ctx:Context){
  const ticked=await tickDemography();
  const [p,n]=await Promise.all([
   pool.query<{total:string;districts:number;births:string;deaths:string;migration:string}>(`SELECT COALESCE(SUM(resident_count),0)::text total,COUNT(*)::int districts,COALESCE(SUM(births_total),0)::text births,COALESCE(SUM(deaths_total),0)::text deaths,COALESCE(SUM(net_migration),0)::text migration FROM city_population_pools`),
@@ -88,7 +88,6 @@ Cycle démographique actualisé sur ${ticked} territoire(s).
 <i>Les habitants restent agrégés par district : les naissances, décès et migrations font varier les stocks sans créer des milliards de lignes.</i>`,{parse_mode:"HTML"});
 }
 export async function electionsCommand(ctx:Context){
- await advanceElections();
  const [op,kind,idRaw,extra]=args(ctx);
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start pour créer ton citoyen.");return;}
  if(op==="open"){
@@ -109,7 +108,8 @@ export async function electionsCommand(ctx:Context){
   if(!Number.isSafeInteger(electionId)||electionId<1){await ctx.reply("Usage : /elections candidate ID_ELECTION ton programme");return;}
   const r=await pool.query(`INSERT INTO city_election_candidates(election_id,player_id,platform)
     SELECT e.id,$2,$3 FROM city_elections e WHERE e.id=$1 AND e.status='registration' AND e.registration_ends_at>NOW()
-    ON CONFLICT(election_id,player_id) DO UPDATE SET platform=EXCLUDED.platform RETURNING id`,[electionId,p.id,platform]);
+      AND (e.office_type<>'district_chief' OR e.district_id=$4)
+    ON CONFLICT(election_id,player_id) DO UPDATE SET platform=EXCLUDED.platform RETURNING id`,[electionId,p.id,platform,p.district_id]);
   await ctx.reply(r.rowCount?"Ta candidature est enregistrée.":"Candidature impossible : scrutin fermé ou identifiant incorrect.");return;
  }
  if(op==="vote"){
@@ -160,4 +160,10 @@ export async function governmentCommand(ctx:Context){
  const r=await pool.query<{office_type:string;district:string|null;term_ends_at:Date}>(`SELECT o.office_type,d.name district,o.term_ends_at FROM city_government_offices o LEFT JOIN districts d ON d.id=o.district_id WHERE o.player_id=$1 AND o.active AND o.term_ends_at>NOW() ORDER BY o.office_type`,[p.id]);
  const offices=r.rows.map(x=>`<b>${officeLabel(x.office_type)}</b>${x.district?" · "+esc(x.district):""} — mandat jusqu'au ${x.term_ends_at.toLocaleDateString("fr-FR")}\n${officeRules(x.office_type)}`);
  await ctx.reply("<b>🏛️ INSTITUTIONS & MANDATS</b>\n\n"+(offices.join("\n\n")||"Tu n'occupes aucun mandat.")+"\n\n<code>/government decree TEXTE</code> — président\n<code>/government law TEXTE</code> — député\n<code>/government district TEXTE</code> — chef de district\n\nLes mandats durent 90 jours. Les fonctions sont incompatibles entre elles et leurs compétences sont contrôlées à chaque action.",{parse_mode:"HTML"});
+}
+
+// Called once for each incoming Telegram update. The hourly guard keeps the world tick idempotent.
+export async function runPoliticsTick(){
+ await tickDemography();
+ await advanceElections();
 }
