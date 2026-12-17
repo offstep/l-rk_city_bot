@@ -109,7 +109,7 @@ export async function chooseWorldCommand(ctx:Context,key:string){
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
-  const r=await client.query<{name:string;slug:string}>(\`UPDATE players p SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3 FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND p.home_world_id IS NULL AND d.world_class=$3 RETURNING d.name,d.slug\`,[ctx.from.id,world.defaultDistrict,world.key]);
+  const r=await client.query<{name:string;slug:string}>(`UPDATE players p SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3 FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND p.home_world_id IS NULL AND d.world_class=$3 RETURNING d.name,d.slug`,[ctx.from.id,world.defaultDistrict,world.key]);
   if(!r.rows[0]){
    await client.query("ROLLBACK");
    const e=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);
