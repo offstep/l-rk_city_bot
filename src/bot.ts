@@ -1,4 +1,5 @@
 import { Telegraf } from "telegraf";
+import { pool } from "./db.js";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
 import { cityCommand, travelCommand, cityCallback, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
@@ -41,7 +42,7 @@ bot.use(async (ctx,next)=>{ await runPoliticsTick(); return next(); });
 bot.use(async (ctx,next)=>{ if(await worldSelectionGate(ctx)) return; return next(); });
 bot.use(async (ctx,next)=>{ if(await worldCommandGate(ctx)) return; return next(); });
 bot.use(policeGate);
-bot.start(async ctx=>{await startCommand(ctx);if(ctx.from){const q=await import("./db.js").then(m=>m.pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from!.id]));await ctx.telegram.setMyCommands(getWorldCommandList(q.rows[0]?.world_class??null),{scope:{type:"chat",chat_id:ctx.from.id}});}});
+bot.start(async ctx=>{await startCommand(ctx);if(ctx.from){const q=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);await ctx.telegram.setMyCommands(getWorldCommandList(q.rows[0]?.world_class??null),{scope:{type:"chat",chat_id:ctx.from.id}});}});
 registerWorldCommands(bot);
 bot.command("help",quickHelpCommand);
 bot.command("aide",quickHelpCommand);
