@@ -17,7 +17,7 @@ INSERT INTO city_black_market_sellers(slug,name,description,district_slug,min_le
  ('comptoir-gris','Le Comptoir Gris','Un réseau de revendeurs de quartier. Les nouveaux clients y trouvent des articles narratifs courants.','underground',1,0,NULL,'moth'),
  ('chambre-noire','La Chambre Noire','Un cercle fermé qui réserve ses collections aux profils Underworld confirmés.','underground',5,20,'underworld','vincenzo'),
  ('consortium','Le Consortium','Un courtier haut de gamme qui privilégie réputation, discrétion et relations solides.','financial-district',10,50,'underworld','casscrown'),
- ('galerie-des-brumes','La Galerie des Brumes','Un collectionneur indépendant spécialisé dans les pièces rares et les objets de prestige fictifs.','oldtown',7,30,NULL,'raymondreddington')
+ ('galerie-des-brumes','La Galerie des Brumes','Un collectionneur indépendant spécialisé dans les pièces rares et les objets de prestige fictifs.','oldtown',7,30,NULL,NULL)
 ON CONFLICT(slug) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,district_slug=EXCLUDED.district_slug,min_level=EXCLUDED.min_level,min_reputation=EXCLUDED.min_reputation,required_path=EXCLUDED.required_path,contact_npc_id=EXCLUDED.contact_npc_id;
 
 ALTER TABLE city_black_market_items
