@@ -30,7 +30,7 @@ export async function runNpcWorldTick(){
     [n.id,plan.activity,n.display_name+" "+plan.description,Math.max(1,Math.floor(n.influence/25)),plan.district]);
    npcActions++;
   }
-  const income=BigInt(plan.income+Math.floor(n.influence/10));
+  const income=BigInt(plan.income>0?plan.income+Math.floor(n.influence/10):0);
   if(income>0n)await pool.query("UPDATE npc_characters SET wealth=wealth+$1,last_action_at=NOW() WHERE id=$2",[income.toString(),n.id]);
  }
  // NPCs sharing a district and compatible activities gradually build social ties.
