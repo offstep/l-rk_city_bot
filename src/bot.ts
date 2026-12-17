@@ -1,4 +1,4 @@
-import { Telegraf } from "telegraf";
+import { Markup, Telegraf } from "telegraf";
 import { pool } from "./db.js";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
