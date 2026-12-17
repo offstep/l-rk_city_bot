@@ -22,6 +22,7 @@ import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from 
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import { professionCommand, professionCallback } from "./profession.js";
 import { quickMenuCommand, quickAction, quickHelpCommand, earningCenter } from "./quick_menu.js";
+import { registerWorldCommands, worldCommandGate, getWorldCommandList } from "./world_commands.js";
 import {
  businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,
  leaderboardCommand,menuCommand,newsCommand,
@@ -38,8 +39,10 @@ bot.use(async (ctx,next)=>{
 });
 bot.use(async (ctx,next)=>{ await runPoliticsTick(); return next(); });
 bot.use(async (ctx,next)=>{ if(await worldSelectionGate(ctx)) return; return next(); });
+bot.use(async (ctx,next)=>{ if(await worldCommandGate(ctx)) return; return next(); });
 bot.use(policeGate);
-bot.start(async ctx=>{await startCommand(ctx);await ctx.telegram.setMyCommands([{command:"start",description:"Commencer"},{command:"menu",description:"Ouvrir les raccourcis"},{command:"profile",description:"Mon profil"},{command:"work",description:"Travailler"},{command:"profession",description:"Mon métier"},{command:"daily",description:"Bonus quotidien"},{command:"city",description:"Explorer mon univers"},{command:"help",description:"Aide rapide"}]);});
+bot.start(async ctx=>{await startCommand(ctx);if(ctx.from){const q=await import("./db.js").then(m=>m.pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from!.id]));await ctx.telegram.setMyCommands(getWorldCommandList(q.rows[0]?.world_class??null),{scope:{type:"chat",chat_id:ctx.from.id}});}});
+registerWorldCommands(bot);
 bot.command("help",quickHelpCommand);
 bot.command("aide",quickHelpCommand);
 bot.command("profil",profileCommand);
@@ -98,7 +101,7 @@ bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
 bot.command("stats",playerStatsCommand);
-bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
+bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!);if(ctx.from){await ctx.telegram.setMyCommands(getWorldCommandList(ctx.match[1]!),{scope:{type:"chat",chat_id:ctx.from.id}});}});
 bot.action(/^profession:/,professionCallback);
 bot.action(/^quick:/,quickAction);
 bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);
