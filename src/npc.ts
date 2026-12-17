@@ -66,19 +66,40 @@ export async function npcCommand(ctx:Context){
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
  const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central","oldtown":"oldtown"};
  const encounterDistrict=districtMap[n.district_slug]??n.district_slug;
- const [districtInfo,nearby]=await Promise.all([
-  pool.query<{name:string;security_level:number;crime_level:number}>("SELECT name,security_level,crime_level FROM districts WHERE slug=$1",[encounterDistrict]),
-  pool.query<{count:string}>("SELECT COUNT(*)::text count FROM npc_characters WHERE status='active' AND district_slug=$1 AND id<>$2",[n.district_slug,n.id])
+ const hour=new Date().getUTCHours();
+ const [districtInfo,nearby,population,eventResult]=await Promise.all([
+  pool.query<{id:string;name:string;security_level:number;crime_level:number}>("SELECT id::text,name,security_level,crime_level FROM districts WHERE slug=$1",[encounterDistrict]),
+  pool.query<{count:string}>("SELECT COUNT(*)::text count FROM npc_characters WHERE status='active' AND district_slug=$1 AND id<>$2 AND (spawn_rule<>'time_window' OR (schedule_start_hour<=schedule_end_hour AND $3 BETWEEN schedule_start_hour AND schedule_end_hour) OR (schedule_start_hour>schedule_end_hour AND ($3>=schedule_start_hour OR $3<schedule_end_hour)))",[n.district_slug,n.id,hour]),
+  pool.query<{residents:string}>("SELECT COALESCE(cp.resident_count,0)::text residents FROM districts d LEFT JOIN city_population_pools cp ON cp.district_id=d.id WHERE d.slug=$1",[encounterDistrict]),
+  pool.query<{title:string;description:string;event_type:string;severity:number}>("SELECT e.title,e.description,e.event_type,e.severity FROM world_events e LEFT JOIN districts d ON d.id=e.district_id WHERE e.status='active' AND (e.district_id IS NULL OR d.slug=$1) AND (e.expires_at IS NULL OR e.expires_at>NOW()) ORDER BY e.severity DESC,e.created_at DESC LIMIT 1",[encounterDistrict])
  ]);
  const info=districtInfo.rows[0];
  const local=player.district_slug===encounterDistrict;
  const companions=Number(nearby.rows[0]?.count??0);
- const risk=info?(info.crime_level>=65||info.security_level<=30?"ÉLEVÉ":info.crime_level>=35||info.security_level<=55?"MODÉRÉ":"FAIBLE"):"INCONNU";
- const crowd=companions>0?companions+" autre(s) personnage(s) connu(s) peuvent se trouver dans ce secteur.":"Aucun autre PNJ actif n'est répertorié dans ce secteur : il pourrait être seul.";
- const setting=n.category==="underworld"?"rue secondaire ou arrière-salle":n.category==="corporate"||n.category==="business"?"locaux professionnels":n.category==="authority"?"espace public ou administratif":n.category==="media"?"rédaction ou lieu public":"rue ou lieu de vie du quartier";
- const witnesses=info?(info.security_level>=65?"Passants et surveillance sont probables.":info.crime_level>=65?"Peu de surveillance officielle, mais des témoins peuvent être présents.":"Quelques passants peuvent circuler."):"Présence de témoins inconnue.";
- const circumstances="Lieu : "+(info?.name??districtName(n.district_slug))+". Cadre probable : "+setting+". "+(local?"Tu es déjà dans ce quartier.":"Tu n'es pas dans le même quartier : il s'agit d'un contact à distance ou d'un rendez-vous à organiser.")+" Présence : "+crowd+" "+witnesses+" Sécurité : "+(info?.security_level??"?")+"/100. Criminalité : "+(info?.crime_level??"?")+"/100. Risque estimé : "+risk+". Heure : "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+".";
- const dossierEncounter=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status) VALUES($1,$2,$3,'open') RETURNING id",[player.id,n.id,circumstances]);
+ const residents=Number(population.rows[0]?.residents??0);
+ const event=eventResult.rows[0];
+ const publicPlace=["resident","authority","media","business"].includes(n.category)||n.category==="corporate";
+ const witnessesPresent=local&&(residents>=15000||(hour>=7&&hour<=21&&(info?.crime_level??50)<78)||(info?.security_level??0)>=70);
+ const guardsPresent=local&&(((info?.security_level??0)>=72)||/police|patrol|security|sécurité/i.test(event?.event_type??"")||(n.category==="authority"&&(info?.security_level??0)>=48));
+ const setting=!local?"contact à distance / échange de messages":n.category==="underworld"?(hour>=20||hour<6?"arrière-salle discrète ou rue secondaire":"terrasse peu fréquentée près du quartier"):n.category==="corporate"||n.category==="business"?(hour>=8&&hour<19?"hall d'immeuble ou café d'affaires":"entrée d'un établissement fermé"):n.category==="authority"?"espace public sous surveillance":n.category==="media"?"café fréquenté ou entrée de rédaction":publicPlace?"rue commerçante ou terrasse":"rue résidentielle du quartier";
+ const riskScore=Math.max(0,Math.min(100,Math.round(((info?.crime_level??40)*0.55)+((100-(info?.security_level??50))*0.45)+(event?event.severity*4:0))));
+ const risk=riskScore>=65?"ÉLEVÉ":riskScore>=38?"MODÉRÉ":"FAIBLE";
+ const crowd=companions>0?companions+" autre(s) PNJ actif(s) sont susceptibles d'être dans le secteur.":"Aucun autre PNJ actif n'est attendu dans ce secteur : "+n.display_name+" pourrait être seul.";
+ const witnessLine=witnessesPresent?"Témoins : oui, des passants ou clients peuvent observer la scène.":"Témoins : peu probables, aucun témoin n'est confirmé.";
+ const guardLine=guardsPresent?"Sécurité présente : oui, agents, vigiles ou patrouille peuvent intervenir.":"Sécurité présente : non confirmée.";
+ const eventLine=event?"Événement actif : "+event.title+" — "+event.description:"Événement local : aucun incident majeur actif n'est signalé.";
+ const sceneType=event?(/police|patrol|security|sécurité/i.test(event.event_type)?"Contrôle et présence des autorités": "Incident local en cours"):guardsPresent?"Rencontre sous surveillance":witnessesPresent?"Rencontre en lieu fréquenté":n.category==="underworld"?"Rendez-vous discret":"Rencontre ordinaire";
+ const sceneDetail=event
+  ? (/police|patrol|security|sécurité/i.test(event.event_type)?"Une patrouille contrôle le secteur après un incident. Les passants ralentissent et observent la scène.":"Un événement perturbe la vie du quartier. Les commerces et les habitants réagissent à leur manière.")
+  : guardsPresent?"Le lieu est filtré par des agents. Les entrées sont surveillées et les conversations restent mesurées."
+  : witnessesPresent?"La terrasse ou le trottoir est animé. Des clients discutent, un employé passe régulièrement et plusieurs personnes peuvent entendre des éclats de voix."
+  : n.category==="underworld"?"Le rendez-vous se déroule dans un endroit discret. Le gérant garde ses distances et l'ambiance est tendue."
+  : n.category==="corporate"||n.category==="business"?"Le hall est calme : accueil, employés de passage et rendez-vous professionnels se succèdent."
+  : n.category==="authority"?"Le lieu est administratif. Les visiteurs attendent leur tour et le personnel garde un œil sur les échanges."
+  : "Le quartier semble calme. Quelques habitants passent sans prêter attention à votre présence.";
+ const circumstances="Scène : "+sceneType+". "+sceneDetail+" Lieu : "+(info?.name??districtName(n.district_slug))+". Cadre : "+setting+". "+(local?"Tu es physiquement dans le même quartier.":"Tu es dans un autre quartier : cette première conversation se déroule à distance, pas face à face.")+" Présence : "+crowd+" "+witnessLine+" "+guardLine+" "+eventLine+" Sécurité du quartier : "+(info?.security_level??"?")+"/100. Criminalité : "+(info?.crime_level??"?")+"/100. Risque estimé : "+risk+" ("+riskScore+"/100). Heure de référence : "+String(hour).padStart(2,"0")+" h UTC.";
+ const encounterContext={district:encounterDistrict,local,hour,sceneType,sceneDetail,setting,witnessesPresent,guardsPresent,nearbyNpcCount:companions,residentCount:residents,securityLevel:info?.security_level??null,crimeLevel:info?.crime_level??null,riskScore,event:event?{title:event.title,type:event.event_type,severity:event.severity}:null};
+ const dossierEncounter=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,encounter_context,status) VALUES($1,$2,$3,$4::jsonb,'open') RETURNING id",[player.id,n.id,circumstances,JSON.stringify(encounterContext)]);
  const dossierEncounterId=dossierEncounter.rows[0]?.id;
  await ctx.reply("<b>🗂️ DOSSIER — "+esc(npcLabel(n).toUpperCase())+"</b>\n<code>────────────────────</code>\n<b>"+esc(n.role)+"</b>\n📍 "+esc(districtName(n.district_slug))+"\n🧠 "+esc(n.temperament)+"\n⭐ Influence : "+n.influence+"/100\n\n<b>⚠️ CIRCONSTANCES DE LA RENCONTRE</b>\n"+esc(circumstances)+"\n\n<b>Biographie</b>\n"+esc(n.biography)+"\n\n<b>Objectif connu</b>\n"+esc(n.public_goal)+"\n\n<b>Présence habituelle</b>\n"+esc(n.active_hours)+" · "+esc(n.activity_days)+"\n\n<b>Dernières traces</b>\n"+history+"\n\n<b>Tu veux lui parler ?</b>",{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:"npc:talk:"+dossierEncounterId},{text:"🤝 Demander un recrutement",callback_data:"npc:recruit:"+dossierEncounterId}],[{text:"💰 Négocier",callback_data:"npc:negotiate:"+dossierEncounterId}]]}});
 }
