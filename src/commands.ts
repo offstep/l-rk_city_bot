@@ -119,7 +119,7 @@ export async function startCommand(ctx:Context){
  }
  const selectedWorld=await pool.query<{name:string|null}>(`SELECT d.name FROM players p LEFT JOIN districts d ON d.id=p.home_world_id WHERE p.telegram_id=$1`,[u.id]);
  if(!selectedWorld.rows[0]?.name){
-  await ctx.reply(`<b>🌍 CHOISIS TON MONDE</b>\\n\\nTu dois choisir ton territoire avant de commencer. Ce choix est définitif : aucun changement volontaire de monde ne sera possible.\\n\\nSélectionne ton monde :`,{parse_mode:"HTML",...worldSelectionKeyboard()});
+  await ctx.reply(`<b>🌍 CHOISIS TON UNIVERS</b>\n\nBienvenue dans LÜRK CITY. Avant de commencer ton aventure, choisis le monde auquel tu appartiendras. Ce choix définira ton identité, ton point de départ, tes activités et tes opportunités.\n\nChaque univers possède ses propres règles et son propre mode de vie. Tu pourras explorer librement les 18 villes, mais ton univers d’origine déterminera ton parcours.\n\n<b>⚠️ Attention : ce choix est définitif.</b> Tu ne pourras pas changer volontairement d’univers après ta sélection. Seul le transfert spécial pourra te permettre d’en rejoindre un autre, avec une peine de prison et une remise à zéro.\n\n<b>Dans quel monde veux-tu écrire ton histoire ?</b>`,{parse_mode:"HTML",...worldSelectionKeyboard()});
   return;
  }
  const welcome=`<b>🏙️ BIENVENUE À LÜRK CITY</b>\n<code>${bar}</code>\n\nSalut <b>${safe(u.first_name)}</b>.\n\nUne ville vivante. Des fortunes à bâtir. Des alliances à négocier. Des secrets à découvrir.\n\n<i>La ville n’attend personne. À toi d’y laisser ta trace.</i>\n\n<code>ACCÈS AUTORISÉ • CITOYEN ENREGISTRÉ</code>`;
