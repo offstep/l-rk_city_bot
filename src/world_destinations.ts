@@ -55,8 +55,8 @@ export async function cityCommand(ctx:Context){
  const r=await pool.query<{slug:string;name:string;world_class:string;security_level:number;crime_level:number;economic_activity:number;development_level:number}>(
   "SELECT slug,name,world_class,security_level,crime_level,economic_activity,development_level FROM districts ORDER BY name");
  const group:Record<string,string>={underworld:"🌑 Monde criminel",high_society:"💎 Haute société",corporate:"🏢 Monde corporate",citizen:"🏘️ Monde lambda"};
- const rows=r.rows.map(d=>Markup.button.callback(d.name+" · "+d.security_level+"🛡️","city:inspect:"+d.slug));
- const intro="<b>🗺️ TOUTES LES VILLES DE LÜRK CITY</b>\nTu peux visiter librement les 18 villes, quel que soit ton univers. Sélectionne une ville pour voir ses indicateurs et voyager.";
+ 
+ const intro="<b>🗺️ TOUTES LES VILLES DE LÜRK CITY</b>\nTu peux visiter librement toutes les villes, quel que soit ton univers. Sélectionne une ville pour voir ses indicateurs et voyager.";
  const grouped=r.rows.reduce((acc,d)=>{(acc[d.world_class]??=[]).push(d);return acc;},{} as Record<string,typeof r.rows>);
  const sections=Object.entries(grouped).map(([k,items])=>"<b>"+group[k]+"</b>\n"+items.map(d=>"• "+safe(d.name)+" — 🛡️ "+d.security_level+" · 🚨 "+d.crime_level+" · 💹 "+d.economic_activity+" · 🏗️ "+d.development_level).join("\n")).join("\n\n");
  const buttons=r.rows.map(d=>[Markup.button.callback("🏙️ "+d.name,"city:inspect:"+d.slug)]);
