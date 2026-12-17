@@ -107,7 +107,6 @@ export async function chooseWorldCommand(ctx:Context,key:string){
  // Acknowledge immediately so Telegram stops showing the button spinner.
  await ctx.answerCbQuery("Enregistrement de ton univers…");
  let selected:{name:string;slug:string}|null=null;
- let saveError:unknown=null;
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
@@ -133,14 +132,14 @@ export async function chooseWorldCommand(ctx:Context,key:string){
    await ctx.reply(message);
    return;
   }
-  selected=r.rows[0];
+  const savedRow=r.rows[0];
   await client.query(
    "INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",
    [ctx.from.id,world.key]);
   await client.query("COMMIT");
+  selected=savedRow;
  }catch(error){
   await client.query("ROLLBACK").catch(()=>undefined);
-  saveError=error;
   const detail=error&&typeof error==="object"
    ? {message:"message" in error?String(error.message):"unknown",code:"code" in error?String(error.code):undefined,detail:"detail" in error?String(error.detail):undefined,constraint:"constraint" in error?String(error.constraint):undefined}
    : {message:String(error)};
