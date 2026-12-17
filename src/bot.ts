@@ -1,7 +1,8 @@
 import { Telegraf } from "telegraf";
+import { pool } from "./db.js";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
-import { cityCommand, travelCommand, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
+import { cityCommand, travelCommand, cityCallback, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
@@ -17,8 +18,12 @@ import { dialogueCommand, lawyerCommand, sceneCommand, unknownCommandReply } fro
 import { jailCommand, policeCommand, policeGate, maybePolicePatrol } from "./police.js";
 import { courtCommand } from "./court.js";
 import { pathCommand } from "./paths.js";
+import { worldChangeCommand, worldChangeCallback } from "./world_transition.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
+import { professionCommand, professionCallback } from "./profession.js";
+import { quickMenuCommand, quickAction, quickHelpCommand, earningCenter } from "./quick_menu.js";
+import { registerWorldCommands, worldCommandGate, getWorldCommandList } from "./world_commands.js";
 import {
  businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,
  leaderboardCommand,menuCommand,newsCommand,
@@ -35,10 +40,19 @@ bot.use(async (ctx,next)=>{
 });
 bot.use(async (ctx,next)=>{ await runPoliticsTick(); return next(); });
 bot.use(async (ctx,next)=>{ if(await worldSelectionGate(ctx)) return; return next(); });
+bot.use(async (ctx,next)=>{ if(await worldCommandGate(ctx)) return; return next(); });
 bot.use(policeGate);
-bot.start(startCommand);
-bot.command("help",helpCommand);
-bot.command("menu",menuCommand);
+bot.start(async ctx=>{await startCommand(ctx);if(ctx.from){const q=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);await ctx.telegram.setMyCommands(getWorldCommandList(q.rows[0]?.world_class??null),{scope:{type:"chat",chat_id:ctx.from.id}});}});
+registerWorldCommands(bot);
+bot.command("help",quickHelpCommand);
+bot.command("aide",quickHelpCommand);
+bot.command("profil",profileCommand);
+bot.command("travail",async ctx=>{const done=await workCommand(ctx);if(done)await maybeCareerOffer(ctx);});
+bot.command("ville",cityCommand);
+bot.command("gagner",earningCenter);
+bot.command("menu",quickMenuCommand);
+bot.command("profession",professionCommand);
+bot.command("metier",professionCommand);
 bot.command("profile",profileCommand);
 bot.command("bank",bankCommand);
 bot.command("crimebank",criminalBankCommand);
@@ -51,6 +65,8 @@ bot.command("work",async ctx=>{const completed=await workCommand(ctx);if(complet
 bot.command("career",careerCommand);
 bot.command("jobaccept",acceptJobCommand);
 bot.command("city",cityCommand);
+bot.command("worldchange",worldChangeCommand);
+bot.command("changerunivers",worldChangeCommand);
 bot.command("travel",async ctx=>{await travelCommand(ctx);await maybePolicePatrol(ctx);await maybeNpcIntervention(ctx,"travel");});
 bot.command("top",leaderboardCommand);
 bot.command("businesses",businessesCommand);
@@ -86,7 +102,11 @@ bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
 bot.command("stats",playerStatsCommand);
-bot.action(/^world:choose:([a-z-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
+bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!);if(ctx.from){await ctx.telegram.setMyCommands(getWorldCommandList(ctx.match[1]!),{scope:{type:"chat",chat_id:ctx.from.id}});}});
+bot.action(/^profession:/,professionCallback);
+bot.action(/^quick:/,quickAction);
+bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);
+bot.action(/^worldchange:confirm:(underworld|high_society|corporate|citizen)$/,worldChangeCallback);
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });

@@ -23,21 +23,10 @@ async function animatedReveal(ctx:Context,frames:string[],finalText:string,extra
 }
 const args = (ctx: Context) => ((ctx.message as {text?:string}|undefined)?.text ?? "").trim().split(/\s+/).slice(1);
 const keyboard = () => Markup.inlineKeyboard([
- [Markup.button.callback("👤 Mon profil","menu:profile"),Markup.button.callback("🧭 Ma carrière","menu:career")],
- [Markup.button.callback("⚒️ Travailler","menu:work"),Markup.button.callback("🎁 Prime quotidienne","menu:daily")],
- [Markup.button.callback("🗺️ Explorer la ville","menu:city"),Markup.button.callback("📰 Actualités","menu:news")],
- [Markup.button.callback("🏢 Entreprises","menu:businesses"),Markup.button.callback("🏴 Organisations","menu:organizations")],
- [Markup.button.callback("🏦 Banque","menu:bank"),Markup.button.callback("🕶️ Banque clandestine","menu:crimebank")],
- [Markup.button.callback("🌑 Marché noir","menu:blackmarket")],
- [Markup.button.callback("🏛️ Institutions","menu:institutions"),Markup.button.callback("👥 Population","menu:population")],
- [Markup.button.callback("🗳️ Élections","menu:elections"),Markup.button.callback("⚖️ Gouvernement","menu:government")],
- [Markup.button.callback("🕶️ Réseaux criminels","menu:gangs"),Markup.button.callback("🎯 Missions","menu:missions")],
- [Markup.button.callback("🕵️ Renseignements","menu:intel"),Markup.button.callback("🤝 Contrats","menu:contracts")],
- [Markup.button.callback("🎭 Braquages & cyber","menu:crimes")],
- [Markup.button.callback("🚔 Police","menu:police"),Markup.button.callback("🔒 Prison","menu:jail")],
- [Markup.button.callback("⚖️ Tribunal & casier","menu:court")],
- [Markup.button.callback("🏅 Titres","menu:titles")],
- [Markup.button.callback("📖 Toutes les commandes","menu:help")]
+ [Markup.button.callback("👤 Profil","quick:profile"),Markup.button.callback("💼 Métier","quick:profession")],
+ [Markup.button.callback("💰 Gagner","quick:earn"),Markup.button.callback("🎁 Bonus","quick:daily")],
+ [Markup.button.callback("🗺️ Ville","quick:city"),Markup.button.callback("🏢 Carrière","quick:career")],
+ [Markup.button.callback("📖 Aide","quick:help")]
 ]);
 type Player = {id:string;display_name:string;cash:string;bank_balance:string;level:number;experience:string;reputation:number;energy:number;district_name:string|null};
 async function player(ctx:Context):Promise<Player|null>{
