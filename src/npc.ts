@@ -101,7 +101,7 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
       AND (
        n.is_core=TRUE
        OR (n.spawn_rule='time_window' AND ((n.schedule_start_hour<=n.schedule_end_hour AND $2 BETWEEN n.schedule_start_hour AND n.schedule_end_hour) OR (n.schedule_start_hour>n.schedule_end_hour AND ($2>=n.schedule_start_hour OR $2<n.schedule_end_hour))))
-       OR (n.spawn_rule='district' AND COALESCE(s.current_district_slug,n.spawn_district)=COALESCE($3,s.current_district_slug))
+       OR (n.spawn_rule='district' AND $3 IS NOT NULL AND COALESCE(s.current_district_slug,n.spawn_district)=$3)
        OR (n.spawn_rule='crime' AND $4>=n.min_crime)
        OR (n.spawn_rule='wealth' AND ($5::bigint+$6::bigint)>=n.min_wealth)
        OR (n.spawn_rule='level' AND $7>=n.min_level)
