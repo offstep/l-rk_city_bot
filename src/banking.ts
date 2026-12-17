@@ -46,12 +46,12 @@ export async function bankCommand(ctx:Context){
   await ctx.reply(result==="ok"?"✓ "+(op==="deposit"?"Dépôt":"Retrait")+" confirmé : "+money(n):result==="funds"?"Solde insuffisant.":"Compte introuvable.");return;
  }
  if(op==="loan"){
-  const n=a&&/^\\d{1,12}$/.test(a)?BigInt(a):0n;
+  const n=a&&/^\d{1,12}$/.test(a)?BigInt(a):0n;
   const days=b?Number(b):7;
   const terms=resolveCreditTerms(days);
-  if(n<=0n||!terms){
+  if(n<1000n||!terms){
    const limit=calculateCreditLimit(p.level,p.reputation);
-   await ctx.reply("<b>💳 OFFRES DE CRÉDIT</b>\\nLimite actuelle estimée : "+money(limit)+"\\n\\n7 jours : 6 % · 1 échéance\\n14 jours : 10 % · 2 échéances hebdomadaires\\n30 jours : 16 % · 4 échéances\\n\\nConditions : niveau 3 minimum, un seul crédit en cours.\\nRetard : 1 % par jour sur chaque échéance impayée, plafonné à 25 % de cette échéance. Défaut après 30 jours de retard.\\n\\nUsage : /bank loan montant [7|14|30]",{parse_mode:"HTML"});return;
+   await ctx.reply("<b>💳 OFFRES DE CRÉDIT</b>\nLimite actuelle estimée : "+money(limit)+"\n\n7 jours : 6 % · 1 échéance\n14 jours : 10 % · 2 échéances hebdomadaires\n30 jours : 16 % · 4 échéances\n\nConditions : niveau 3 minimum, un seul crédit en cours.\nRetard : 1 % par jour sur chaque échéance impayée, plafonné à 25 % de cette échéance. Défaut après 30 jours de retard.\n\nUsage : /bank loan montant [7|14|30]",{parse_mode:"HTML"});return;
   }
   const result=await withTx(async client=>{
    const account=await client.query<{level:number;reputation:number}>("SELECT level,reputation FROM players WHERE id=$1 FOR UPDATE",[p.id]);
@@ -80,11 +80,11 @@ export async function bankCommand(ctx:Context){
   if(result==="level")await ctx.reply("Niveau 3 requis pour demander un crédit.");
   else if(result==="active")await ctx.reply("Tu as déjà un crédit en cours ou en défaut. Régularise-le avant une nouvelle demande.");
   else if(typeof result==="object"&&result.kind==="limit")await ctx.reply("Montant supérieur à ta limite actuelle : "+money(result.limit)+". Consulte /bank loan pour les offres.");
-  else if(typeof result==="object")await ctx.reply("💳 <b>Crédit accordé #"+result.id+"</b>\\nMontant reçu : "+money(n)+"\\nIntérêts : "+result.rate+" %\\nTotal à rembourser : <b>"+money(result.total)+"</b>\\n\\n"+result.plan.map((x)=>"Échéance "+x.installmentNo+" : "+money(x.amountDue)+" · "+x.dueAt.toLocaleDateString("fr-FR")).join("\\n")+"\\n\\nUtilise /bank repay "+result.id+" montant pour rembourser.",{parse_mode:"HTML"});
+  else if(typeof result==="object")await ctx.reply("💳 <b>Crédit accordé #"+result.id+"</b>\nMontant reçu : "+money(n)+"\nIntérêts : "+result.rate+" %\nTotal à rembourser : <b>"+money(result.total)+"</b>\n\n"+result.plan.map((x)=>"Échéance "+x.installmentNo+" : "+money(x.amountDue)+" · "+x.dueAt.toLocaleDateString("fr-FR")).join("\n")+"\n\nUtilise /bank repay "+result.id+" montant pour rembourser.",{parse_mode:"HTML"});
   return;
  }
  if(op==="repay"){
-  const id=a,raw=b;const requested=raw&&/^\\d{1,15}$/.test(raw)?BigInt(raw):0n;
+  const id=a,raw=b;const requested=raw&&/^\d{1,15}$/.test(raw)?BigInt(raw):0n;
   if(!id||requested<=0n){await ctx.reply("Usage : /bank repay ID montant");return;}
   const result=await withTx(async client=>{
    const loan=await client.query<{remaining:string;penalty_balance:string;status:string}>(
@@ -137,12 +137,12 @@ export async function bankCommand(ctx:Context){
   else if(result==="player")await ctx.reply("Compte citoyen introuvable.");
   else if(result==="funds")await ctx.reply("Espèces insuffisantes pour ce remboursement.");
   else if(result==="paid")await ctx.reply("Ce crédit est déjà intégralement réglé.");
-  else await ctx.reply("✓ <b>Remboursement enregistré</b>\\nPayé : "+money(result.amount)+"\\nPénalités réglées : "+money(result.penaltyPaid)+"\\nÉchéances réglées : "+money(result.installmentPaid)+"\\nReste des échéances : "+money(result.remaining)+"\\nPénalités restantes : "+money(result.penaltyBalance)+"\\nStatut : "+(result.status==="repaid"?"Soldé":result.status==="defaulted"?"En défaut":"En cours"),{parse_mode:"HTML"});
+  else await ctx.reply("✓ <b>Remboursement enregistré</b>\nPayé : "+money(result.amount)+"\nPénalités réglées : "+money(result.penaltyPaid)+"\nÉchéances réglées : "+money(result.installmentPaid)+"\nReste des échéances : "+money(result.remaining)+"\nPénalités restantes : "+money(result.penaltyBalance)+"\nStatut : "+(result.status==="repaid"?"Soldé":result.status==="defaulted"?"En défaut":"En cours"),{parse_mode:"HTML"});
   return;
  }
  const loans=await pool.query<{id:string;principal:string;remaining:string;penalty_balance:string;interest_rate:number;term_days:number;due_at:Date;status:string;next_due:Date|null;next_amount:string|null}>(
   "SELECT l.id,l.principal::text,l.remaining::text,l.penalty_balance::text,l.interest_rate,l.term_days,l.due_at,l.status,(SELECT i.due_at FROM city_player_loan_installments i WHERE i.loan_id=l.id AND i.amount_paid<i.amount_due ORDER BY i.installment_no LIMIT 1) AS next_due,(SELECT (i.amount_due-i.amount_paid)::text FROM city_player_loan_installments i WHERE i.loan_id=l.id AND i.amount_paid<i.amount_due ORDER BY i.installment_no LIMIT 1) AS next_amount FROM city_player_loans l WHERE l.player_id=$1 AND l.status IN ('active','defaulted') ORDER BY l.due_at",[p.id]);
- await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\\nEspèces : "+money(p.cash)+"\\nCompte courant : "+money(p.bank_balance)+"\\n\\n<b>Crédits</b>\\n"+(loans.rows.map(x=>"#"+x.id+" · "+(x.status==="defaulted"?"⚠️ EN DÉFAUT":"EN COURS")+"\\nCapital initial : "+money(x.principal)+" · Intérêt : "+x.interest_rate+" % · Durée : "+x.term_days+" jours\\nProchaine échéance : "+(x.next_due?new Date(x.next_due).toLocaleDateString("fr-FR")+" · "+money(x.next_amount??"0"):"aucune")+"\\nReste à payer : "+money(x.remaining)+" · Pénalités : "+money(x.penalty_balance)).join("\\n\\n")||"Aucun crédit en cours.")+"\\n\\n<b>Offres disponibles</b>\\n7 jours : 6 % · 14 jours : 10 % · 30 jours : 16 %\\nLimite estimée : "+money(calculateCreditLimit(p.level,p.reputation))+"\\n\\n/bank deposit montant\\n/bank withdraw montant\\n/bank transfer @pseudo montant\\n/bank loan montant [7|14|30]\\n/bank repay ID montant\\n/bank — consulter le compte",{parse_mode:"HTML"});
+ await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\nEspèces : "+money(p.cash)+"\nCompte courant : "+money(p.bank_balance)+"\n\n<b>Crédits</b>\n"+(loans.rows.map(x=>"#"+x.id+" · "+(x.status==="defaulted"?"⚠️ EN DÉFAUT":"EN COURS")+"\nCapital initial : "+money(x.principal)+" · Intérêt : "+x.interest_rate+" % · Durée : "+x.term_days+" jours\nProchaine échéance : "+(x.next_due?new Date(x.next_due).toLocaleDateString("fr-FR")+" · "+money(x.next_amount??"0"):"aucune")+"\nReste à payer : "+money(x.remaining)+" · Pénalités : "+money(x.penalty_balance)).join("\n\n")||"Aucun crédit en cours.")+"\n\n<b>Offres disponibles</b>\n7 jours : 6 % · 14 jours : 10 % · 30 jours : 16 %\nLimite estimée : "+money(calculateCreditLimit(p.level,p.reputation))+"\n\n/bank deposit montant\n/bank withdraw montant\n/bank transfer @pseudo montant\n/bank loan montant [7|14|30]\n/bank repay ID montant\n/bank — consulter le compte",{parse_mode:"HTML"});
 }
 
 
