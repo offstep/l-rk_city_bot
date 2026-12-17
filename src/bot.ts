@@ -11,7 +11,7 @@ import { sendCommand, payCommand, contractsCommand, claimContractCommand, histor
 import { npcRelationsCommand } from "./relationships.js";
 import { titlesCommand } from "./titles.js";
 import { organizationCommand, organizationsCommand, foundInstitutionCommand, institutionsCommand } from "./organizations.js";
-import { businessManageCommand } from "./business_simulation.js";
+import { businessManageCommand, businessQuickAction, businessQuickMenu } from "./business_simulation.js";
 import { criminalContractCommand } from "./criminal_contracts.js";
 import { crimeCommand } from "./crime_systems.js";
 import { dialogueCommand, lawyerCommand, sceneCommand, unknownCommandReply } from "./narrative.js";
@@ -75,7 +75,7 @@ bot.command("economy",economyCommand);
 bot.command("properties",propertiesCommand);
 bot.command("property",propertyCommand);
 bot.command("business",createBusinessCommand);
-bot.command("biz",businessManageCommand);
+bot.command("biz",ctx=>businessManageCommand(ctx));
 bot.command("contracthit",criminalContractCommand);
 bot.command("crime",crimeCommand);
 bot.command("police",policeCommand);
@@ -107,12 +107,14 @@ bot.action(/^profession:/,professionCallback);
 bot.action(/^quick:/,quickAction);
 bot.action(/^bank:(deposit|withdraw):\d{1,15}$/,bankCallback);
 bot.action(/^bank:loan:\d{1,12}:(7|14|30)$/,bankCallback);
+bot.action("bank:transfer",async ctx=>{await ctx.answerCbQuery();await ctx.reply("<b>↗️ VIREMENT BANCAIRE</b>\nUtilise <code>/transfer @pseudo montant [motif]</code>.\nLe montant est débité de ton compte bancaire. Le destinataire doit avoir lancé /start et posséder un pseudo Telegram.",{parse_mode:"HTML"});});
+bot.action(/^biz:(create|staff|payroll|invest|opening|hire|project|partner)(?::(\d+))?(?::(\d+))?$/,async ctx=>businessQuickAction(ctx,ctx.match[1]!,ctx.match[2],ctx.match[3]));
 bot.action(/^contract:claim:([a-z0-9_-]+)$/,async ctx=>{await ctx.answerCbQuery();await claimContractCommand(ctx,ctx.match[1]!);});
 bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);
 bot.action(/^city:page:(\d+)$/,cityCallback);
 bot.action(/^worldchange:confirm:(underworld|high_society|corporate|citizen)$/,worldChangeCallback);
-bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
- await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
+bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|draw_weapon|deescalate|leave)$/,async ctx=>{
+ await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"draw_weapon"|"deescalate"|"leave");
 });
 bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
  await npcDialogueStart(ctx,ctx.match[1] as "talk"|"recruit"|"negotiate",ctx.match[2]!);

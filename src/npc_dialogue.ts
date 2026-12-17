@@ -11,6 +11,7 @@ type DialogueRow = {
  intelligence:number; negotiation:number; leadership:number; street_smarts:number;
  world_class:string|null; district_name:string|null;
  trust:number; respect:number; affinity:number; fear:number; familiarity:number;
+ strength:number; agility:number; accuracy:number;
 };
 type MemoryRow = { summary:string; memory_type:string; importance:number };
 type LoadedDialogue = DialogueRow & { memories:MemoryRow[] };
@@ -20,22 +21,28 @@ const modes:Record<Mode,string>={talk:"discussion",recruit:"recrutement",negotia
 const labels:Record<DialogueChoice,string>={
  ask:"En savoir plus",share:"Parler de mes intentions",offer:"Proposer un service",
  challenge:"Poser une question directe",help:"Coopérer / apporter une preuve",
- business:"Parler affaires",prove:"Faire mes preuves"
+ business:"Parler affaires",prove:"Faire mes preuves",draw_weapon:"Dégainer une réplique d’arme",deescalate:"Désamorcer la tension"
 };
 
 function optionsFor(e:DialogueRow,turn:number):{id:Choice;label:string}[]{
  const options:{id:Choice;label:string}[]=[];
+ const dembe=/dembe/i.test(e.display_name);
+ const dangerous=e.category==="underworld"||dembe||/violent|agressif|hostile/i.test(e.temperament);
  if(turn===0) options.push({id:"ask",label:"❓ En savoir plus"});
- options.push({id:"share",label:"🗣️ Parler de mes intentions"});
- if(e.category==="business"||e.category==="corporate"||e.category==="media") options.push({id:"business",label:"💼 Parler affaires"});
- if(e.category==="underworld"||e.category==="cyber"||e.category==="resident") options.push({id:"offer",label:"🤝 Proposer un service"});
- if(e.category==="authority"||/méfiant|hostile|strict/i.test(e.temperament)) options.push({id:"help",label:"🧾 Coopérer / apporter une preuve"});
- if(e.influence>=45||e.reputation>=25) options.push({id:"challenge",label:"♟️ Poser une question directe"});
- if(turn>=1) options.push({id:"prove",label:"⭐ Faire mes preuves"});
- const unique=options.slice(0,4);
+ if(e.action==="recruit"||turn>=1) options.push({id:"prove",label:"⭐ Faire mes preuves"});
+ if(dangerous){
+  options.push({id:"draw_weapon",label:"🔫 Dégainer une arme"});
+  options.push({id:"deescalate",label:"🖐️ Désamorcer la tension"});
+  if(e.category==="underworld") options.push({id:"offer",label:"🤝 Proposer un service"});
+ }else{
+  options.push({id:"share",label:"🗣️ Parler franchement"});
+  if(e.category==="business"||e.category==="corporate"||e.category==="media") options.push({id:"business",label:"💼 Parler affaires"});
+  if(e.category==="authority"||/méfiant|hostile|strict/i.test(e.temperament)) options.push({id:"help",label:"🧾 Coopérer / apporter une preuve"});
+  if(e.influence>=45||e.reputation>=25) options.push({id:"challenge",label:"♟️ Poser une question directe"});
+ }
+ const unique=options.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).slice(0,4);
  return [...unique,{id:"leave",label:"🚶 Mettre fin à la conversation"}];
 }
-
 function keyboard(e:DialogueRow,turn:number){
  const rows=optionsFor(e,turn).map(x=>[{text:x.label,callback_data:`npc:reply:${e.id}:${x.id}`}]);
  return {inline_keyboard:rows};
@@ -47,6 +54,7 @@ async function load(ctx:Context,id:string):Promise<LoadedDialogue|null>{
   `SELECT c.id,c.player_id,c.npc_id,c.encounter_text,c.status,c.action,c.outcome,
    n.display_name,n.role,n.temperament,n.category,n.influence,
    p.level,p.reputation,p.charisma,p.intelligence,p.negotiation,p.leadership,p.street_smarts,
+   p.strength,p.agility,p.accuracy,
    p.world_class,d.name AS district_name,
    COALESCE(r.trust,0)::int AS trust,COALESCE(r.respect,0)::int AS respect,
    COALESCE(r.affinity,0)::int AS affinity,COALESCE(r.fear,0)::int AS fear,
@@ -95,7 +103,7 @@ export async function npcDialogueStart(ctx:Context,mode:Mode,id:string){
  await pool.query("UPDATE npc_conversations SET action=$2,outcome=COALESCE(outcome,'') WHERE id=$1",[id,mode]);
  await ctx.answerCbQuery(e.memories.length?"Il se souvient de votre histoire.":"Conversation ouverte.");
  await ctx.editMessageText(
-  `🤖 <b>${esc(e.display_name.toUpperCase())} — ${modes[mode].toUpperCase()}</b>\n\n<b>${esc(e.display_name)} :</b> ${esc(opening)}\n\n<i>Relation : ${esc(relationshipLine(e))}</i>\n\n<b>Que fais-tu ?</b>`,
+  `🤖 <b>${esc(e.display_name.toUpperCase())} — ${modes[mode].toUpperCase()}</b>\n\n<b>⚠️ CIRCONSTANCES</b>\n${esc(e.encounter_text)}\n\n<b>${esc(e.display_name)} :</b> ${esc(opening)}\n\n<i>Relation : ${esc(relationshipLine(e))}</i>\n\n<b>Que fais-tu ?</b>`,
   {parse_mode:"HTML",reply_markup:keyboard(e,0)});
 }
 
@@ -105,9 +113,10 @@ function memoryFor(choice:DialogueChoice,mode:Mode,world:string|null,district:st
  const summary=`tu as choisi de ${action} pendant une ${modes[mode]}${place?` à ${place}`:""}`;
  const memoryType:Record<DialogueChoice,string>={
   ask:"question",share:"confidence",offer:"offer",challenge:"challenge",
-  help:"cooperation",business:"business",prove:"commitment"
+  help:"cooperation",business:"business",prove:"commitment",
+  draw_weapon:"challenge",deescalate:"cooperation"
  };
- const importance:Record<DialogueChoice,number>={ask:1,share:2,offer:3,challenge:3,help:4,business:3,prove:4};
+ const importance:Record<DialogueChoice,number>={ask:1,share:2,offer:3,challenge:3,help:4,business:3,prove:4,draw_weapon:5,deescalate:4};
  return {summary:`Lors de votre dernière rencontre, ${summary}`,memoryType:memoryType[choice],importance:importance[choice]};
 }
 
@@ -124,8 +133,21 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   await ctx.editMessageText(`🤖 <b>${esc(e.display_name.toUpperCase())}</b>\n\nLa conversation prend fin après <b>${turn} échange(s)</b>.\n\n<i>Ton historique et votre relation sont conservés. Tu pourras revenir lui parler plus tard.</i>`,{parse_mode:"HTML"});
   return;
  }
+ if(choice==="draw_weapon"){
+  const client=await pool.connect();
+  try{
+   await client.query("BEGIN");
+   const item=await client.query<{item_id:string;quantity:number}>("SELECT v.item_id::text,v.quantity FROM city_black_market_inventory v JOIN city_black_market_items i ON i.id=v.item_id WHERE v.player_id=$1 AND v.quantity>0 AND i.category='Armes fictives' ORDER BY v.quantity DESC,i.id LIMIT 1 FOR UPDATE OF v",[e.player_id]);
+   if(!item.rows[0]){await client.query("ROLLBACK");await ctx.answerCbQuery("Tu ne possèdes aucune réplique d’arme dans ton inventaire. Consulte /market.",{show_alert:true});return;}
+   await client.query("UPDATE city_black_market_inventory SET quantity=quantity-1,updated_at=NOW() WHERE player_id=$1 AND item_id=$2",[e.player_id,item.rows[0].item_id]);
+   const publicScene=/passant|foule|témoin|sécurité|patrouille|accompagn/i.test(e.encounter_text);
+   await client.query("UPDATE players SET wanted_level=LEAST(5,wanted_level+$2) WHERE id=$1",[e.player_id,publicScene?2:1]);
+   await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_weapon_drawn',$2)",[e.player_id,JSON.stringify({npc_id:e.npc_id,item_id:item.rows[0].item_id,public_scene:publicScene})]);
+   await client.query("COMMIT");
+  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+ }
  const delta=relationshipDelta(choice,e.temperament);
- const reply=buildNpcReply({
+ let reply=buildNpcReply({
   npcName:e.display_name,role:e.role,temperament:e.temperament,category:e.category,
   choice,mode,turn,worldClass:e.world_class,districtName:e.district_name,
   playerReputation:e.reputation,charisma:e.charisma,negotiation:e.negotiation,
@@ -133,6 +155,16 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   trust:e.trust,respect:e.respect,affinity:e.affinity,fear:e.fear,influence:e.influence,
   memories:e.memories.map(x=>x.summary)
  });
+ if(choice==="draw_weapon"){
+  const score=e.strength+e.agility+e.accuracy;
+  reply=score>=e.influence+25?"Tu brandis ta réplique avec assurance. Ton interlocuteur recule, mais la tension monte immédiatement.":"Ton geste manque d’assurance. Ton interlocuteur garde ses distances et la situation devient plus risquée.";
+  if(score<e.influence+25){delta.trust=-15;delta.respect=-8;delta.affinity=-10;delta.fear=24;}
+ }
+ if(choice==="deescalate"){
+  const score=e.intelligence+e.street_smarts+e.charisma;
+  reply=score>=e.influence+20?"Tu lis correctement la situation et trouves les mots pour faire retomber la pression.":"Tu essaies d’apaiser les choses, mais tes mots ne suffisent pas encore à convaincre.";
+  if(score<e.influence+20){delta.trust=1;delta.respect=0;delta.affinity=0;delta.fear=-2;}
+ }
  const transcript=`\nJoueur : ${labels[choice]}\n${e.display_name} : ${reply}`;
  const memory=memoryFor(choice,mode,e.world_class,e.district_name);
  const client=await pool.connect();

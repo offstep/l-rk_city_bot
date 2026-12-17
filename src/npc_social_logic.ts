@@ -1,4 +1,4 @@
-export type DialogueChoice = "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove";
+export type DialogueChoice = "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"draw_weapon"|"deescalate";
 export type RelationshipDelta = {trust:number;respect:number;affinity:number;fear:number};
 export type ReplyContext = {
  npcName:string;role:string;temperament:string;category:string;choice:DialogueChoice;
@@ -22,6 +22,8 @@ export function relationshipDelta(choice:DialogueChoice,temperament:string):Rela
   case "help":return {trust:4,respect:3,affinity:1,fear:0};
   case "prove":return {trust:2,respect:4,affinity:1,fear:0};
   case "challenge":return guarded?{trust:-3,respect:1,affinity:-1,fear:2}:{trust:1,respect:2,affinity:0,fear:0};
+  case "draw_weapon":return {trust:-10,respect:-6,affinity:-8,fear:20};
+  case "deescalate":return {trust:4,respect:3,affinity:1,fear:-6};
  }
 }
 export function buildNpcReply(c:ReplyContext):string{
@@ -42,10 +44,15 @@ export function buildNpcReply(c:ReplyContext):string{
   business:["Parlons chiffres, délais et garanties. Le reste ne m'intéresse pas.","Une proposition sérieuse mérite un rendez-vous. Qu'as-tu en tête ?"],
   help:["C'est une attitude plus raisonnable. Je vais en tenir compte.","Très bien. Commençons par les faits, pas les rumeurs."],
   challenge:guarded?["Tu prends des risques avec tes questions. Choisis mieux tes mots.","Tu veux me mettre à l'épreuve ? Ce n'est peut-être pas le meilleur endroit pour ça."]:["J'aime les gens qui vont droit au but. Quelle est ta vraie question ?","Tu veux une réponse franche ? Alors écoute bien."],
-  prove:["Les actes parleront pour toi. Je vais retenir cette conversation.","D'accord. Une occasion se présentera peut-être plus vite que tu ne le crois."]
+  prove:["Les actes parleront pour toi. Je vais retenir cette conversation.","D'accord. Une occasion se présentera peut-être plus vite que tu ne le crois."],
+  draw_weapon:["Tu viens de franchir une limite. Range ça, maintenant.","Tu crois vraiment que brandir une arme va régler cette conversation ?"],
+  deescalate:["C'est mieux. On peut encore parler calmement.","Tu as fait le bon choix. Reprenons depuis le début."]
  };
  let reply=pick(lines[c.choice]);
- if(c.mode==="recruit"&&c.choice==="prove")reply=trusted?"Tu as déjà montré une certaine constance. Je peux envisager de te confier une première tâche.":"Tu veux rejoindre mon réseau ? Commence par te rendre utile. Je ne recrute pas sur une simple promesse.";
+ if(c.mode==="recruit"&&c.choice==="prove")reply=trusted?"Tu as déjà montré une certaine constance. Je peux envisager de te confier une première tâche.":"Tu veux faire tes preuves ? Très bien. Je jugerai tes actes, pas tes promesses. Commence par te rendre utile et ne mets personne en danger.";
+ if(c.npcName.toLowerCase().includes("dembe")&&c.choice==="prove")reply="Alors fais preuve de discernement. Aide quelqu'un sans rien attendre en retour. C'est ainsi que je saurai qui tu es.";
+ if(c.choice==="draw_weapon")reply=c.npcName.toLowerCase().includes("dembe")?"Dembe ne hausse même pas la voix : « Range cette arme. Je ne veux pas que quelqu'un soit blessé. Si tu la gardes pointée, cette conversation est terminée. »":"L'atmosphère se glace. Ton interlocuteur recule et considère désormais ta présence comme une menace.";
+ if(c.choice==="deescalate")reply=c.npcName.toLowerCase().includes("dembe")?"Dembe relâche légèrement ses épaules : « Merci. Le courage, c'est aussi savoir retenir sa main. Maintenant, parle-moi. »":"La tension retombe légèrement. Ton interlocuteur accepte de reprendre la discussion.";
  if(c.mode==="negotiate"&&(c.choice==="business"||c.choice==="offer"))reply=trusted?"Ta proposition mérite une vraie discussion. Nous pouvons parler des conditions.":"Prépare une proposition claire et des garanties. Nous reparlerons des conditions.";
  if(c.choice==="help"&&c.category==="authority")reply="Ta coopération est notée. Je vais vérifier les éléments avant de me prononcer.";
  if(c.choice==="business"&&c.category==="underworld")reply="Les affaires ne se règlent pas avec des promesses. Qui prend le risque et qu'est-ce que chacun y gagne ?";
