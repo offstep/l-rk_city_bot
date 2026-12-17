@@ -119,9 +119,9 @@ function memoryFor(choice:DialogueChoice,mode:Mode,world:string|null,district:st
  const memoryType:Record<DialogueChoice,string>={
   ask:"question",share:"confidence",offer:"offer",challenge:"challenge",
   help:"cooperation",business:"business",prove:"commitment",
-  draw_weapon:"challenge",deescalate:"cooperation"
+  draw_weapon:"challenge",deescalate:"cooperation",observe:"question",ask_witness:"question",call_security:"cooperation"
  };
- const importance:Record<DialogueChoice,number>={ask:1,share:2,offer:3,challenge:3,help:4,business:3,prove:4,draw_weapon:5,deescalate:4};
+ const importance:Record<DialogueChoice,number>={ask:1,share:2,offer:3,challenge:3,help:4,business:3,prove:4,draw_weapon:5,deescalate:4,observe:2,ask_witness:3,call_security:4};
  return {summary:`Lors de votre dernière rencontre, ${summary}`,memoryType:memoryType[choice],importance:importance[choice]};
 }
 
@@ -138,6 +138,10 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   await ctx.editMessageText(`🤖 <b>${esc(e.display_name.toUpperCase())}</b>\n\nLa conversation prend fin après <b>${turn} échange(s)</b>.\n\n<i>Ton historique et votre relation sont conservés. Tu pourras revenir lui parler plus tard.</i>`,{parse_mode:"HTML"});
   return;
  }
+ const scene=e.encounter_context??{};
+ if(choice==="draw_weapon"&&!scene.local){await ctx.answerCbQuery("Tu es à distance : tu ne peux pas dégainer pendant cet échange.",{show_alert:true});return;}
+ if(choice==="ask_witness"&&!scene.witnessesPresent){await ctx.answerCbQuery("Aucun témoin n'est présent dans cette scène.",{show_alert:true});return;}
+ if(choice==="call_security"&&!scene.guardsPresent){await ctx.answerCbQuery("Aucun service de sécurité n'est signalé à proximité.",{show_alert:true});return;}
  if(choice==="draw_weapon"){
   const client=await pool.connect();
   try{
@@ -145,8 +149,8 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
    const item=await client.query<{item_id:string;quantity:number}>("SELECT v.item_id::text,v.quantity FROM city_black_market_inventory v JOIN city_black_market_items i ON i.id=v.item_id WHERE v.player_id=$1 AND v.quantity>0 AND i.category='Armes fictives' ORDER BY v.quantity DESC,i.id LIMIT 1 FOR UPDATE OF v",[e.player_id]);
    if(!item.rows[0]){await client.query("ROLLBACK");await ctx.answerCbQuery("Tu ne possèdes aucune réplique d’arme dans ton inventaire. Consulte /market.",{show_alert:true});return;}
    await client.query("UPDATE city_black_market_inventory SET quantity=quantity-1,updated_at=NOW() WHERE player_id=$1 AND item_id=$2",[e.player_id,item.rows[0].item_id]);
-   const publicScene=/passant|foule|témoin|sécurité|patrouille|accompagn/i.test(e.encounter_text);
-   await client.query("UPDATE players SET wanted_level=LEAST(5,wanted_level+$2) WHERE id=$1",[e.player_id,publicScene?2:1]);
+   const publicScene=!!scene.witnessesPresent||!!scene.guardsPresent;
+   await client.query("UPDATE players SET wanted_level=LEAST(5,wanted_level+$2) WHERE id=$1",[e.player_id,scene.guardsPresent?2:publicScene?1:1]);
    await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_weapon_drawn',$2)",[e.player_id,JSON.stringify({npc_id:e.npc_id,item_id:item.rows[0].item_id,public_scene:publicScene})]);
    await client.query("COMMIT");
   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
@@ -164,6 +168,22 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   const score=e.strength+e.agility+e.accuracy;
   reply=score>=e.influence+25?"Tu brandis ta réplique avec assurance. Ton interlocuteur recule, mais la tension monte immédiatement.":"Ton geste manque d’assurance. Ton interlocuteur garde ses distances et la situation devient plus risquée.";
   if(score<e.influence+25){delta.trust=-15;delta.respect=-8;delta.affinity=-10;delta.fear=24;}
+ }
+ if(choice==="observe"){
+  const score=e.perception+e.intelligence+e.street_smarts;
+  const risk=scene.riskScore??50;
+  reply=score>=risk+45
+   ? (scene.guardsPresent?"Tu repères les agents avant qu'ils ne se rapprochent. La scène est surveillée.":scene.witnessesPresent?"Tu remarques plusieurs regards insistants et identifies les issues publiques.":"Tu confirmes que le secteur est relativement calme, sans pouvoir exclure une présence discrète.")
+   : "Tu prends quelques secondes pour observer, mais tu ne distingues pas clairement les mouvements autour de toi.";
+ }
+ if(choice==="ask_witness"){
+  const score=e.charisma+e.perception+e.intelligence;
+  reply=score>=90
+   ? "Le témoin accepte de parler à voix basse : il a remarqué un échange tendu juste avant ton arrivée. Il ne veut pas être impliqué davantage."
+   : "Le témoin hésite, regarde autour de lui et préfère ne pas donner de détails. Il te conseille de ne pas insister.";
+ }
+ if(choice==="call_security"){
+  reply="Tu demandes l'intervention de la sécurité. Les agents se rapprochent, séparent les personnes et demandent à chacun de garder son calme.";
  }
  if(choice==="deescalate"){
   const score=e.intelligence+e.street_smarts+e.charisma;
