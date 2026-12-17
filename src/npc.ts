@@ -53,7 +53,7 @@ export async function npcCommand(ctx:Context){
  const player=await getPlayer(ctx);
  if(!player){await ctx.reply("Commence par /start pour créer ton personnage.");return;}
  const visible=await pool.query<Npc>(
-  "SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias FROM npc_characters n WHERE n.status='active' AND (n.is_core=TRUE OR EXISTS(SELECT 1 FROM npc_discoveries x WHERE x.npc_id=n.id AND x.player_id=$1)) ORDER BY n.is_core DESC,n.influence DESC",
+  "SELECT n.id,n.display_name,n.role,COALESCE(s.current_district_slug,n.district_slug) AS district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias FROM npc_characters n LEFT JOIN npc_routine_states s ON s.npc_id=n.id WHERE n.status='active' AND (n.is_core=TRUE OR EXISTS(SELECT 1 FROM npc_discoveries x WHERE x.npc_id=n.id AND x.player_id=$1)) ORDER BY n.is_core DESC,n.influence DESC",
   [player.id]
  );
  if(!raw || raw==="liste" || raw==="annuaire"){
@@ -94,14 +94,14 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const hour=new Date().getUTCHours();
   if((Number(player.id)+hour+trigger.length)%4!==0)return;
   const q=await pool.query<Npc>(
-   `SELECT n.id,n.display_name,n.role,n.district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias
-    FROM npc_characters n
+   `SELECT n.id,n.display_name,n.role,COALESCE(s.current_district_slug,n.district_slug) AS district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias
+    FROM npc_characters n LEFT JOIN npc_routine_states s ON s.npc_id=n.id
     WHERE n.status='active'
       AND NOT EXISTS(SELECT 1 FROM npc_interactions i WHERE i.player_id=$1 AND i.npc_id=n.id AND i.created_at>NOW()-INTERVAL '6 hours')
       AND (
        n.is_core=TRUE
        OR (n.spawn_rule='time_window' AND ((n.schedule_start_hour<=n.schedule_end_hour AND $2 BETWEEN n.schedule_start_hour AND n.schedule_end_hour) OR (n.schedule_start_hour>n.schedule_end_hour AND ($2>=n.schedule_start_hour OR $2<n.schedule_end_hour))))
-       OR (n.spawn_rule='district' AND n.spawn_district=$3)
+       OR (n.spawn_rule='district' AND COALESCE(s.current_district_slug,n.spawn_district)=COALESCE($3,s.current_district_slug))
        OR (n.spawn_rule='crime' AND $4>=n.min_crime)
        OR (n.spawn_rule='wealth' AND ($5::bigint+$6::bigint)>=n.min_wealth)
        OR (n.spawn_rule='level' AND $7>=n.min_level)
@@ -109,7 +109,7 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
        OR (n.spawn_rule='random' AND mod(abs(hashtext(n.id||CURRENT_DATE::text)::bigint),100)<14)
        OR (n.spawn_rule='action' AND $8 IN ('work','daily','travel','invest','buy','sell'))
       )
-    ORDER BY n.spawn_weight DESC,n.influence DESC,n.id LIMIT 1`,
+    ORDER BY CASE WHEN COALESCE(s.current_district_slug,n.district_slug)=$3 THEN 0 ELSE 1 END,n.spawn_weight DESC,n.influence DESC,n.id LIMIT 1`,
    [player.id,hour,player.district_slug,player.crime_level,player.cash,player.bank_balance,player.level,trigger]
   );
   const n=q.rows[0];if(!n)return;
