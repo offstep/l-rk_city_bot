@@ -3,12 +3,22 @@ import { Markup } from "telegraf";
 import { pool } from "./db.js";
 
 const roles = {
- lawyer: { label: "Avocat", icon: "⚖️", task: "Préparer un dossier juridique", pay: 420, xp: 32, worlds: ["corporate","high_society","citizen","underworld"] },
- doctor: { label: "Médecin", icon: "🩺", task: "Effectuer une consultation", pay: 380, xp: 30, worlds: ["corporate","high_society","citizen"] },
- journalist: { label: "Journaliste", icon: "📰", task: "Réaliser un reportage", pay: 320, xp: 28, worlds: ["corporate","high_society","citizen"] },
- trader: { label: "Trader", icon: "📈", task: "Analyser le marché", pay: 460, xp: 34, worlds: ["corporate","high_society","underworld"] },
- mechanic: { label: "Mécanicien", icon: "🔧", task: "Réparer un véhicule", pay: 350, xp: 30, worlds: ["underworld","corporate","citizen"] },
- security: { label: "Agent de sécurité", icon: "🛡️", task: "Assurer une mission de protection", pay: 390, xp: 32, worlds: ["high_society","corporate","underworld"] }
+ lawyer: { label: "Avocat", icon: "⚖️", task: "Défendre un dossier juridique", pay: 420, xp: 32, worlds: ["corporate","high_society","citizen","underworld"] },
+ doctor: { label: "Médecin", icon: "🩺", task: "Effectuer une consultation", pay: 380, xp: 30, worlds: ["corporate","high_society","citizen","underworld"] },
+ journalist: { label: "Journaliste", icon: "📰", task: "Réaliser un reportage", pay: 320, xp: 28, worlds: ["corporate","high_society","citizen","underworld"] },
+ trader: { label: "Trader", icon: "📈", task: "Analyser le marché", pay: 460, xp: 34, worlds: ["corporate","high_society","underworld","citizen"] },
+ mechanic: { label: "Mécanicien", icon: "🔧", task: "Réparer un véhicule", pay: 350, xp: 30, worlds: ["underworld","corporate","citizen","high_society"] },
+ security: { label: "Agent de sécurité", icon: "🛡️", task: "Assurer une mission de protection", pay: 390, xp: 32, worlds: ["high_society","corporate","underworld","citizen"] },
+ nurse: { label: "Infirmier", icon: "🩹", task: "Assister une équipe médicale", pay: 340, xp: 28, worlds: ["underworld","high_society","corporate","citizen"] },
+ teacher: { label: "Enseignant", icon: "📚", task: "Donner un cours et accompagner un élève", pay: 330, xp: 30, worlds: ["underworld","high_society","corporate","citizen"] },
+ engineer: { label: "Ingénieur", icon: "⚙️", task: "Résoudre un problème technique", pay: 480, xp: 36, worlds: ["underworld","high_society","corporate","citizen"] },
+ developer: { label: "Développeur", icon: "💻", task: "Livrer une fonctionnalité numérique", pay: 470, xp: 36, worlds: ["underworld","high_society","corporate","citizen"] },
+ chef: { label: "Chef cuisinier", icon: "👨‍🍳", task: "Préparer un service en cuisine", pay: 350, xp: 30, worlds: ["underworld","high_society","corporate","citizen"] },
+ driver: { label: "Chauffeur", icon: "🚕", task: "Effectuer une course en ville", pay: 310, xp: 26, worlds: ["underworld","high_society","corporate","citizen"] },
+ real_estate: { label: "Agent immobilier", icon: "🏠", task: "Organiser une visite immobilière", pay: 430, xp: 34, worlds: ["underworld","high_society","corporate","citizen"] },
+ accountant: { label: "Comptable", icon: "🧾", task: "Vérifier les comptes d'une entreprise", pay: 410, xp: 34, worlds: ["underworld","high_society","corporate","citizen"] },
+ police: { label: "Policier", icon: "👮", task: "Effectuer une patrouille citoyenne", pay: 400, xp: 34, worlds: ["underworld","high_society","corporate","citizen"] },
+ architect: { label: "Architecte", icon: "📐", task: "Concevoir un projet urbain", pay: 450, xp: 35, worlds: ["underworld","high_society","corporate","citizen"] }
 } as const;
 type Role = keyof typeof roles;
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -21,8 +31,13 @@ async function getPlayer(ctx:Context) {
 function roleKeyboard(){
  return Markup.inlineKeyboard([
   [Markup.button.callback("⚖️ Avocat","profession:choose:lawyer"),Markup.button.callback("🩺 Médecin","profession:choose:doctor")],
+  [Markup.button.callback("🩹 Infirmier","profession:choose:nurse"),Markup.button.callback("📚 Enseignant","profession:choose:teacher")],
   [Markup.button.callback("📰 Journaliste","profession:choose:journalist"),Markup.button.callback("📈 Trader","profession:choose:trader")],
+  [Markup.button.callback("⚙️ Ingénieur","profession:choose:engineer"),Markup.button.callback("💻 Développeur","profession:choose:developer")],
+  [Markup.button.callback("👨‍🍳 Cuisinier","profession:choose:chef"),Markup.button.callback("🚕 Chauffeur","profession:choose:driver")],
+  [Markup.button.callback("🏠 Agent immobilier","profession:choose:real_estate"),Markup.button.callback("🧾 Comptable","profession:choose:accountant")],
   [Markup.button.callback("🔧 Mécanicien","profession:choose:mechanic"),Markup.button.callback("🛡️ Sécurité","profession:choose:security")],
+  [Markup.button.callback("👮 Policier","profession:choose:police"),Markup.button.callback("📐 Architecte","profession:choose:architect")],
   [Markup.button.callback("🏙️ Menu","quick:menu")]
  ]);
 }
@@ -83,8 +98,6 @@ export async function professionCallback(ctx:Context){
  if(data.startsWith("profession:choose:")){
   const role=data.split(":")[2] as Role;const p=await getPlayer(ctx);if(!p)return;
   if(!(role in roles)){await ctx.answerCbQuery("Métier invalide.");return;}
-  const allowed=roles[role].worlds as readonly string[];
-  if(p.world_class&&!allowed.includes(p.world_class)){await ctx.answerCbQuery("Ce métier n'est pas accessible dans ton univers.");return;}
   await pool.query("INSERT INTO player_professions(player_id,profession) VALUES($1,$2) ON CONFLICT(player_id) DO NOTHING",[p.id,role]);
   await ctx.answerCbQuery("Métier enregistré.");await professionCommand(ctx);return;
  }
