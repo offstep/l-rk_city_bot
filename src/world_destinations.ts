@@ -112,7 +112,8 @@ export async function travelCommand(ctx:Context){
 export async function cityCallback(ctx:Context){
  const data=ctx.callbackQuery&&"data" in ctx.callbackQuery?ctx.callbackQuery.data:"";
  if(data.startsWith("city:inspect:")){await ctx.answerCbQuery();await cityDetails(ctx,data.slice("city:inspect:".length));}
- else if(data.startsWith("city:travel:")){await ctx.answerCbQuery();await travelToDistrict(ctx,data.slice("city:travel:".length));}\n else if(data.startsWith("city:page:")){await ctx.answerCbQuery();await cityCommand(ctx,Number(data.slice("city:page:".length))||0);}
+ else if(data.startsWith("city:travel:")){await ctx.answerCbQuery();await travelToDistrict(ctx,data.slice("city:travel:".length));}
+ else if(data.startsWith("city:page:")){await ctx.answerCbQuery();await cityCommand(ctx,Number(data.slice("city:page:".length))||0);}
 }
 
 
