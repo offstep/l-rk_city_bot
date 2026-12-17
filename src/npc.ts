@@ -64,9 +64,21 @@ export async function npcCommand(ctx:Context){
  if(!n){await ctx.reply("Dossier introuvable ou pas encore découvert. Continue d'explorer les quartiers et de participer à la vie de la ville.");return;}
  const recent=await pool.query<{outcome:string;created_at:Date}>("SELECT outcome,created_at FROM npc_interactions WHERE npc_id=$1 AND player_id=$2 ORDER BY created_at DESC LIMIT 4",[n.id,player.id]);
  const history=recent.rows.length?recent.rows.map(x=>`• ${esc(x.outcome)} <i>(${new Date(x.created_at).toLocaleDateString("fr-FR")})</i>`).join("\n"):"Aucune interaction enregistrée avec toi.";
- const dossierEncounter=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status) VALUES($1,$2,$3,'open') RETURNING id",[player.id,n.id,"Ouverture du dossier : "+n.display_name]);
+ const districtMap:Record<string,string>={"black-alley":"underground","old-harbor":"harbor","neon-heights":"central","industrial-zone":"industrial","financial-district":"central","downtown":"central","oldtown":"oldtown"};
+ const encounterDistrict=districtMap[n.district_slug]??n.district_slug;
+ const [districtInfo,nearby]=await Promise.all([
+  pool.query<{name:string;security_level:number;crime_level:number}>("SELECT name,security_level,crime_level FROM districts WHERE slug=$1",[encounterDistrict]),
+  pool.query<{count:string}>("SELECT COUNT(*)::text count FROM npc_characters WHERE status='active' AND district_slug=$1 AND id<>$2",[n.district_slug,n.id])
+ ]);
+ const info=districtInfo.rows[0];
+ const local=player.district_slug===encounterDistrict;
+ const companions=Number(nearby.rows[0]?.count??0);
+ const risk=info?(info.crime_level>=65||info.security_level<=30?"ÉLEVÉ":info.crime_level>=35||info.security_level<=55?"MODÉRÉ":"FAIBLE"):"INCONNU";
+ const crowd=companions>0?companions+" autre(s) personnage(s) connu(s) peuvent se trouver dans ce secteur.":"Aucun autre PNJ actif n'est répertorié dans ce secteur : il pourrait être seul.";
+ const circumstances="Lieu : "+(info?.name??districtName(n.district_slug))+". "+(local?"Tu es déjà dans ce quartier.":"Tu n'es pas dans le même quartier : il s'agit d'un contact à distance ou d'un rendez-vous à organiser.")+" Présence : "+crowd+" Sécurité : "+(info?.security_level??"?")+"/100. Criminalité : "+(info?.crime_level??"?")+"/100. Risque estimé : "+risk+". Heure : "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+".";
+ const dossierEncounter=await pool.query<{id:string}>("INSERT INTO npc_conversations(player_id,npc_id,encounter_text,status) VALUES($1,$2,$3,'open') RETURNING id",[player.id,n.id,circumstances]);
  const dossierEncounterId=dossierEncounter.rows[0]?.id;
- await ctx.reply(`<b>🗂️ DOSSIER — ${esc(npcLabel(n).toUpperCase())}</b>\n<code>────────────────────</code>\n<b>${esc(n.role)}</b>\n📍 ${esc(districtName(n.district_slug))}\n🧠 ${esc(n.temperament)}\n⭐ Influence : ${n.influence}/100\n\n<b>Biographie</b>\n${esc(n.biography)}\n\n<b>Objectif connu</b>\n${esc(n.public_goal)}\n\n<b>Présence habituelle</b>\n${esc(n.active_hours)} · ${esc(n.activity_days)}\n\n<b>Dernières traces</b>\n${history}\n\n<b>Tu veux lui parler ?</b>`,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:`npc:talk:${dossierEncounterId}`},{text:"🤝 Demander un recrutement",callback_data:`npc:recruit:${dossierEncounterId}`}],[{text:"💰 Négocier",callback_data:`npc:negotiate:${dossierEncounterId}`}]]}});
+ await ctx.reply("<b>🗂️ DOSSIER — "+esc(npcLabel(n).toUpperCase())+"</b>\n<code>────────────────────</code>\n<b>"+esc(n.role)+"</b>\n📍 "+esc(districtName(n.district_slug))+"\n🧠 "+esc(n.temperament)+"\n⭐ Influence : "+n.influence+"/100\n\n<b>⚠️ CIRCONSTANCES DE LA RENCONTRE</b>\n"+esc(circumstances)+"\n\n<b>Biographie</b>\n"+esc(n.biography)+"\n\n<b>Objectif connu</b>\n"+esc(n.public_goal)+"\n\n<b>Présence habituelle</b>\n"+esc(n.active_hours)+" · "+esc(n.activity_days)+"\n\n<b>Dernières traces</b>\n"+history+"\n\n<b>Tu veux lui parler ?</b>",{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"💬 Discuter",callback_data:"npc:talk:"+dossierEncounterId},{text:"🤝 Demander un recrutement",callback_data:"npc:recruit:"+dossierEncounterId}],[{text:"💰 Négocier",callback_data:"npc:negotiate:"+dossierEncounterId}]]}});
 }
 
 export async function maybeNpcIntervention(ctx:Context,trigger:string){
