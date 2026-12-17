@@ -151,6 +151,7 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
    await client.query("UPDATE city_black_market_inventory SET quantity=quantity-1,updated_at=NOW() WHERE player_id=$1 AND item_id=$2",[e.player_id,item.rows[0].item_id]);
    const publicScene=!!scene.witnessesPresent||!!scene.guardsPresent;
    await client.query("UPDATE players SET wanted_level=LEAST(5,wanted_level+$2) WHERE id=$1",[e.player_id,scene.guardsPresent?2:publicScene?1:1]);
+   if(publicScene)await client.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) SELECT id,'investigation',wanted_level,'Signalement après incident lors d’une rencontre avec un personnage.' FROM players WHERE id=$1",[e.player_id]);
    await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'npc_weapon_drawn',$2)",[e.player_id,JSON.stringify({npc_id:e.npc_id,item_id:item.rows[0].item_id,public_scene:publicScene})]);
    await client.query("COMMIT");
   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
@@ -191,6 +192,7 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   if(score<e.influence+20){delta.trust=1;delta.respect=0;delta.affinity=0;delta.fear=-2;}
  }
  const transcript=`\nJoueur : ${labels[choice]}\n${e.display_name} : ${reply}`;
+ const closeAfterIncident=choice==="draw_weapon"&&(!!scene.guardsPresent||/dembe/i.test(e.display_name));
  const memory=memoryFor(choice,mode,e.world_class,e.district_name);
  const client=await pool.connect();
  try{
