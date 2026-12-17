@@ -1,19 +1,9 @@
 -- LÜRK CITY: scheduled player-credit installments, payment ledger and late fees.
 ALTER TABLE city_player_loans
-  ADD COLUMN IF NOT EXISTS term_days SMALLINT NOT NULL DEFAULT 7,
+  ADD COLUMN IF NOT EXISTS term_days SMALLINT NOT NULL DEFAULT 7 CHECK (term_days IN (7,14,30)),
   ADD COLUMN IF NOT EXISTS installment_count SMALLINT NOT NULL DEFAULT 1,
-  ADD COLUMN IF NOT EXISTS penalty_balance BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS penalty_balance BIGINT NOT NULL DEFAULT 0 CHECK (penalty_balance >= 0),
   ADD COLUMN IF NOT EXISTS defaulted_at TIMESTAMPTZ;
-
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='city_player_loans_term_days_check') THEN
-    ALTER TABLE city_player_loans ADD CONSTRAINT city_player_loans_term_days_check CHECK (term_days IN (7,14,30));
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='city_player_loans_penalty_balance_check') THEN
-    ALTER TABLE city_player_loans ADD CONSTRAINT city_player_loans_penalty_balance_check CHECK (penalty_balance >= 0);
-  END IF;
-END $$;
 
 CREATE TABLE IF NOT EXISTS city_player_loan_installments (
   loan_id BIGINT NOT NULL REFERENCES city_player_loans(id) ON DELETE CASCADE,
