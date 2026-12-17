@@ -84,7 +84,7 @@ export async function startCommand(ctx:Context){
    {command:"career",description:"Consulter ton parcours professionnel"},
    {command:"jobaccept",description:"Accepter une offre d'emploi"},
    {command:"transfer",description:"Faire un virement à un joueur"},
-   {command:"bank",description:"Consulter ton compte et tes opérations"},
+   {command:"bank",description:"Compte bancaire, crédits et échéances"},
    {command:"crimebank",description:"Accéder aux banques clandestines"},
    {command:"blackmarket",description:"Consulter le marché noir"},
    {command:"pay",description:"Effectuer un paiement"},
