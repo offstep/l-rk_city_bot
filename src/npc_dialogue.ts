@@ -161,7 +161,7 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   if(score<e.influence+25){delta.trust=-15;delta.respect=-8;delta.affinity=-10;delta.fear=24;}
  }
  if(choice==="deescalate"){
-  const score=e.intelligence+e.streetSmarts+e.charisma;
+  const score=e.intelligence+e.street_smarts+e.charisma;
   reply=score>=e.influence+20?"Tu lis correctement la situation et trouves les mots pour faire retomber la pression.":"Tu essaies d’apaiser les choses, mais tes mots ne suffisent pas encore à convaincre.";
   if(score<e.influence+20){delta.trust=1;delta.respect=0;delta.affinity=0;delta.fear=-2;}
  }
