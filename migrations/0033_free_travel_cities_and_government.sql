@@ -79,7 +79,7 @@ ALTER TABLE city_government_offices ADD CONSTRAINT city_government_offices_scope
  OR (office_type='legislative' AND district_id IS NULL AND seat_number BETWEEN 1 AND 12 AND world_class IS NULL)
  OR (office_type='president' AND district_id IS NULL AND seat_number IS NULL AND world_class IS NULL)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_prime_minister_active
+DROP INDEX IF EXISTS idx_city_office_district_active;\nCREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_district_type_active ON city_government_offices(office_type,district_id) WHERE active AND office_type IN ('district_chief','mayor');\nCREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_prime_minister_active
  ON city_government_offices(world_class) WHERE active AND office_type='prime_minister';
 
 ALTER TABLE city_government_actions DROP CONSTRAINT IF EXISTS city_government_actions_action_type_check;
