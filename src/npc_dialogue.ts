@@ -136,7 +136,7 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   choice,mode,turn,worldClass:e.world_class,districtName:e.district_name,
   playerReputation:e.reputation,charisma:e.charisma,negotiation:e.negotiation,
   leadership:e.leadership,streetSmarts:e.street_smarts,
-  trust:e.trust,respect:e.respect,affinity:e.affinity,fear:e.fear,
+  trust:e.trust,respect:e.respect,affinity:e.affinity,fear:e.fear,influence:e.influence,
   memories:e.memories.map(x=>x.summary)
  });
  const transcript=`\nJoueur : ${labels[choice]}\n${e.display_name} : ${reply}`;
