@@ -18,13 +18,15 @@ const policeNotices=[
 ];
 
 export async function policeEncounter(ctx:Context,playerId:string){
- const q=await pool.query<{wanted_level:number;jailed_until:Date|null}>("SELECT wanted_level,jailed_until FROM players WHERE id=$1",[playerId]);
+ const q=await pool.query<{wanted_level:number;jailed_until:Date|null;stealth:number;dexterity:number;perception:number;discipline:number;street_smarts:number}>("SELECT wanted_level,jailed_until,stealth,dexterity,perception,discipline,street_smarts FROM players WHERE id=$1",[playerId]);
  const p=q.rows[0];if(!p||p.jailed_until&&new Date(p.jailed_until).getTime()>Date.now()||p.wanted_level<2)return false;
- const chance=Math.min(72,12+p.wanted_level*13);
- if(Math.random()*100>=chance){
-  if(Math.random()<0.28){
-   await pool.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'investigation',$2,$3)",[playerId,p.wanted_level,policeNotices[Math.floor(Math.random()*policeNotices.length)]]);
-   await ctx.reply("🚔 <b>AVIS DE LA POLICE</b>\n<code>"+bar+"</code>\n"+policeNotices[Math.floor(Math.random()*policeNotices.length)]+"\n\nTon niveau de recherche reste à "+p.wanted_level+"/5. Utilise /police pour consulter ton dossier.",{parse_mode:"HTML"});
+ const evasion=Math.round(p.stealth*0.25+p.dexterity*0.25+p.perception*0.25+p.discipline*0.15+p.street_smarts*0.10);
+ const policePressure=p.wanted_level*20;
+ if(policePressure<evasion+20){
+  if(policePressure>=evasion){
+   const notice=policeNotices[p.wanted_level%policeNotices.length]??policeNotices[0]!;
+   await pool.query("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'investigation',$2,$3)",[playerId,p.wanted_level,notice]);
+   await ctx.reply("🚔 <b>AVIS DE LA POLICE</b>\n<code>"+bar+"</code>\n"+notice+"\n\nPression policière : "+policePressure+" · Capacité d'évasion : "+evasion+"\nTon niveau de recherche reste à "+p.wanted_level+"/5. Utilise /police pour consulter ton dossier.",{parse_mode:"HTML"});
   }
   return false;
  }
@@ -37,7 +39,7 @@ export async function policeEncounter(ctx:Context,playerId:string){
  if(!r.rowCount)return false;
  const policeCase=await pool.query<{id:string}>("INSERT INTO police_cases(player_id,case_type,wanted_level,summary) VALUES($1,'arrest',$2,$3) RETURNING id",[playerId,p.wanted_level,reason]);
  await pool.query("INSERT INTO court_cases(player_id,police_case_id,charge,hearing_at) VALUES($1,$2,$3,NOW()+INTERVAL '10 minutes')",[playerId,policeCase.rows[0]!.id,"Infraction liée aux activités criminelles fictives (niveau de recherche "+p.wanted_level+")."]);
- await ctx.reply("🚨 <b>INTERPELLATION — LÜRK CITY POLICE</b>\n<code>"+bar+"</code>\n\n"+arrestLines[Math.floor(Math.random()*arrestLines.length)]+"\n\n🔒 Détention : <b>"+minutes+" minutes</b>\n💰 Caution : <b>"+money(bail)+"</b>\n⭐ Recherche : "+p.wanted_level+"/5\n\n/jail status — consulter ta détention\n/jail bail — payer la caution si tu as les fonds",{parse_mode:"HTML"});
+ await ctx.reply("🚨 <b>INTERPELLATION — LÜRK CITY POLICE</b>\n<code>"+bar+"</code>\n\n"+(arrestLines[p.wanted_level%arrestLines.length]??arrestLines[0])+"\n\n🔒 Détention : <b>"+minutes+" minutes</b>\n💰 Caution : <b>"+money(bail)+"</b>\n⭐ Recherche : "+p.wanted_level+"/5\n\n/jail status — consulter ta détention\n/jail bail — payer la caution si tu as les fonds",{parse_mode:"HTML"});
  return true;
 }
 

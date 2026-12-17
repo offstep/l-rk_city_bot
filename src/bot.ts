@@ -1,5 +1,6 @@
 import { Telegraf } from "telegraf";
-import { npcCommand, maybeNpcIntervention, npcEncounterAction, npcQuickReply, playerStatsCommand } from "./npc.js";
+import { pool } from "./db.js";
+import { npcCommand, maybeNpcIntervention, npcEncounterAction, npcQuickReply, playerStatsCommand, npcRecoveryGate } from "./npc.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
@@ -10,6 +11,9 @@ import { organizationCommand, organizationsCommand, foundInstitutionCommand, ins
 import { businessManageCommand } from "./business_simulation.js";
 import { criminalContractCommand } from "./criminal_contracts.js";
 import { crimeCommand } from "./crime_systems.js";
+import { atlasCommand } from "./atlas.js";
+import { duelCommand } from "./conflicts.js";
+import { socialClassCommand, hireFriendCommand, hireOfferResponseCommand, stocksCommand, stockTradeCommand, portfolioCommand, npcEconomicPulse, crimeTeamCommand } from "./living_city.js";
 import { dialogueCommand, lawyerCommand, sceneCommand, unknownCommandReply } from "./narrative.js";
 import { jailCommand, policeCommand, policeGate, maybePolicePatrol } from "./police.js";
 import { courtCommand } from "./court.js";
@@ -30,12 +34,17 @@ bot.use(async (ctx,next)=>{
  if(chatId) void ctx.telegram.sendChatAction(chatId,"typing").catch(()=>undefined);
  return next();
 });
+bot.use(async (ctx,next)=>{
+ if(ctx.from)void pool.query("UPDATE players SET last_seen_at=NOW() WHERE telegram_id=$1",[ctx.from.id]).catch(error=>console.warn("[activity] last_seen update failed",error instanceof Error?error.message:"unknown"));
+ return next();
+});
 bot.use(policeGate);
+bot.use(npcRecoveryGate);
 bot.start(startCommand);
 bot.command("help",helpCommand);
 bot.command("menu",menuCommand);
 bot.command("profile",profileCommand);
-bot.command("bank",bankCommand);
+bot.command("bank",async ctx=>{await bankCommand(ctx);await npcEconomicPulse();});
 bot.command("crimebank",criminalBankCommand);
 bot.command("blackmarket",blackMarketCommand);
 bot.command("missions",cityMissionsCommand);
@@ -50,8 +59,18 @@ bot.command("top",leaderboardCommand);
 bot.command("businesses",businessesCommand);
 bot.command("business",createBusinessCommand);
 bot.command("biz",businessManageCommand);
+bot.command("social",socialClassCommand);
+bot.command("hireoffer",hireFriendCommand);
+bot.command("hireaccept",ctx=>hireOfferResponseCommand(ctx,true));
+bot.command("hiredecline",ctx=>hireOfferResponseCommand(ctx,false));
+bot.command("stocks",stocksCommand);
+bot.command("stock",stockTradeCommand);
+bot.command("portfolio",portfolioCommand);
+bot.command("crewcrime",crimeTeamCommand);
 bot.command("contracthit",criminalContractCommand);
 bot.command("crime",crimeCommand);
+bot.command("atlas",atlasCommand);
+bot.command("duel",duelCommand);
 bot.command("police",policeCommand);
 bot.command("jail",jailCommand);
 bot.command("court",courtCommand);
@@ -66,7 +85,7 @@ bot.command("gangjoin",gangJoinCommand);
 bot.command("org",organizationCommand);
 bot.command("orgs",organizationsCommand);
 bot.command("found",foundInstitutionCommand);
-bot.command("institutions",institutionsCommand);
+bot.command("institutions",async ctx=>{await institutionsCommand(ctx);await npcEconomicPulse();});
 bot.command("population",populationCommand);
 bot.command("titles",titlesCommand);
 
@@ -77,8 +96,8 @@ bot.command("stats",playerStatsCommand);
 bot.action(/^npc:quick:([0-9a-f-]{36}):(prove|file|leave)$/,async ctx=>{
  await npcQuickReply(ctx,ctx.match[1]!,ctx.match[2] as "prove"|"file"|"leave");
 });
-bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
- const action=ctx.match[1] as "talk"|"recruit"|"negotiate";
+bot.action(/^npc:(talk|recruit|negotiate|intel|favor|partner|threaten):([0-9a-f-]{36})$/,async ctx=>{
+ const action=ctx.match[1] as "talk"|"recruit"|"negotiate"|"intel"|"favor"|"partner"|"threaten";
  const encounterId=ctx.match[2]!;
  await npcEncounterAction(ctx,action,encounterId);
 });
@@ -99,8 +118,9 @@ bot.action("menu:work",async ctx=>{await ctx.answerCbQuery();const completed=awa
 bot.action("menu:daily",async ctx=>{await ctx.answerCbQuery();await dailyCommand(ctx);});
 bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await businessesCommand(ctx);});
 bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
-bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);});
-bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
+bot.action("menu:atlas",async ctx=>{await ctx.answerCbQuery();await atlasCommand(ctx);});
+bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);await npcEconomicPulse();});
+bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);await npcEconomicPulse();});
 bot.action("menu:crimebank",async ctx=>{await ctx.answerCbQuery();await criminalBankCommand(ctx);});
 bot.action("menu:blackmarket",async ctx=>{await ctx.answerCbQuery();await blackMarketCommand(ctx);});
 

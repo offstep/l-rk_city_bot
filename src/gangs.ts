@@ -6,8 +6,8 @@ const money=(n:string|number)=>Number(n).toLocaleString("fr-FR")+" ₡";
 
 async function player(ctx:Context){
  if(!ctx.from)return null;
- const r=await pool.query<{id:string;level:number;reputation:number;crimes_committed:number;cash:string}>(
-  "SELECT id,level,reputation,crimes_committed,cash::text FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ const r=await pool.query<{id:string;level:number;reputation:number;crimes_committed:number;cash:string;strength:number;intelligence:number;stealth:number;discipline:number;street_smarts:number;endurance:number;perception:number;dexterity:number;charisma:number}>(
+  "SELECT id,level,reputation,crimes_committed,cash::text,strength,intelligence,stealth,discipline,street_smarts,endurance,perception,dexterity,charisma FROM players WHERE telegram_id=$1",[ctx.from.id]);
  return r.rows[0]??null;
 }
 
@@ -36,16 +36,17 @@ export async function streetCommand(ctx:Context){
   const last=prog.rows[0]?.last_job_at;
   if(last&&Date.now()-new Date(last).getTime()<30*60*1000){await c.query("ROLLBACK");const mins=Math.ceil((30*60*1000-(Date.now()-new Date(last).getTime()))/60000);await ctx.reply("Les rues ont une mémoire. Reviens dans "+mins+" min pour une nouvelle opportunité.");return;}
   const jobs=[
-   {name:"Objet perdu",story:"Un passant affirme avoir perdu un petit objet dans la foule. La scène te laisse une occasion risquée de te faire remarquer.",reward:90,xp:8,rep:2},
-   {name:"Téléphone égaré",story:"Une rumeur circule autour d'un téléphone disparu. Tu peux tenter ta chance dans cette mission fictive, sans garantie de succès.",reward:130,xp:12,rep:3},
-   {name:"Petite combine",story:"Un contact de quartier cherche quelqu'un pour une course douteuse. C'est une première épreuve de loyauté.",reward:160,xp:15,rep:4},
-   {name:"Test de confiance",story:"Un inconnu veut savoir si tu sais garder un secret. L'enjeu est surtout ta réputation dans le quartier.",reward:110,xp:14,rep:5}
+   {name:"Objet perdu",story:"Un passant affirme avoir perdu un petit objet dans la foule. Ton observation et ton instinct déterminent si tu résous l'affaire.",reward:90,xp:8,rep:2,difficulty:28,score:p.perception*0.45+p.street_smarts*0.35+p.discipline*0.20},
+   {name:"Téléphone égaré",story:"Une rumeur circule autour d'un téléphone disparu. Tu dois faire preuve de perception, de dextérité et de sang-froid.",reward:130,xp:12,rep:3,difficulty:42,score:p.perception*0.30+p.dexterity*0.30+p.street_smarts*0.25+p.discipline*0.15},
+   {name:"Petite combine",story:"Un contact de quartier cherche quelqu'un pour une course douteuse. Ton instinct, ta discrétion et ton charisme comptent.",reward:160,xp:15,rep:4,difficulty:48,score:p.street_smarts*0.35+p.stealth*0.30+p.charisma*0.20+p.discipline*0.15},
+   {name:"Test de confiance",story:"Un inconnu veut savoir si tu sais garder un secret. L'enjeu est ta discipline et ta réputation dans le quartier.",reward:110,xp:14,rep:5,difficulty:38,score:p.discipline*0.35+p.charisma*0.25+p.intelligence*0.20+p.reputation*0.20}
   ];
-  const job=jobs[Math.floor(Math.random()*jobs.length)]!;
-  const earned=Math.random()<0.78?job.reward:Math.floor(job.reward*0.25);
-  await c.query("UPDATE players SET cash=cash+$1,experience=experience+$2,crimes_committed=crimes_committed+$3,reputation=reputation+$4 WHERE id=$5",[earned,job.xp,earned===job.reward?1:0,job.rep,p.id]);
+  const job=[...jobs].sort((a,b)=>(b.score-b.difficulty)-(a.score-a.difficulty))[0]!;
+  const success=job.score>=job.difficulty;
+  const earned=success?job.reward:Math.max(20,Math.floor(job.reward*Math.max(0.25,job.score/job.difficulty*0.5)));
+  await c.query("UPDATE players SET cash=cash+$1,experience=experience+$2,crimes_committed=crimes_committed+$3,reputation=reputation+$4 WHERE id=$5",[earned,job.xp,success?1:0,job.rep,p.id]);
   await c.query("INSERT INTO player_street_progress(player_id,completed_jobs,reputation,last_job_at) VALUES($1,1,$2,NOW()) ON CONFLICT(player_id) DO UPDATE SET completed_jobs=player_street_progress.completed_jobs+1,reputation=player_street_progress.reputation+EXCLUDED.reputation,last_job_at=NOW(),updated_at=NOW()",[p.id,job.rep]);
-  await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'street_job',$2)",[p.id,JSON.stringify({job:job.name,reward:earned,success:earned===job.reward})]);
+  await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'street_job',$2)",[p.id,JSON.stringify({job:job.name,reward:earned,success})]);
   const progress=await c.query<{completed_jobs:number;reputation:number}>("SELECT completed_jobs,reputation FROM player_street_progress WHERE player_id=$1",[p.id]);
   const offers=await c.query(
    `INSERT INTO gang_recruitment_offers(player_id,gang_id,recruiter_npc_id)
@@ -54,7 +55,7 @@ export async function streetCommand(ctx:Context){
     AND $2>=g.recruitment_min_level AND $3>=g.recruitment_min_reputation
     AND $4>=g.recruitment_min_street_jobs AND $5>=g.recruitment_min_crimes
     ON CONFLICT(player_id,gang_id) DO NOTHING RETURNING id`,
-   [p.id,p.level,p.reputation+job.rep,progress.rows[0]?.completed_jobs??1,p.crimes_committed+(earned===job.reward?1:0)]);
+   [p.id,p.level,p.reputation+job.rep,progress.rows[0]?.completed_jobs??1,p.crimes_committed+(success?1:0)]);
   await c.query("COMMIT");
   await ctx.reply("<b>🌒 PETITE MISSION DE RUE</b>\n<code>────────────────────</code>\n<b>"+esc(job.name)+"</b>\n"+esc(job.story)+"\n\n"+(earned===job.reward?"<b>Mission réussie</b>":"Mission partiellement ratée")+"\n💵 Gain : <b>+"+money(earned)+"</b> · ✨ +"+job.xp+" XP\n⭐ Réputation de rue : +"+job.rep+"\n\n📊 Épreuves accomplies : "+(progress.rows[0]?.completed_jobs??1)+"\n🤝 Nouvelles propositions : "+offers.rowCount+"\n\n/gangoffers pour consulter tes contacts.",{parse_mode:"HTML"});
  }catch(e){await c.query("ROLLBACK");console.error("[street] mission failed",e);await ctx.reply("Impossible de lancer cette mission pour le moment.");}finally{c.release();}
