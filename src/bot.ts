@@ -1,7 +1,7 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
-import { cityCommand, travelCommand } from "./world_destinations.js";
+import { cityCommand, travelCommand, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
@@ -34,6 +34,7 @@ bot.use(async (ctx,next)=>{
  return next();
 });
 bot.use(async (ctx,next)=>{ await runPoliticsTick(); return next(); });
+bot.use(async (ctx,next)=>{ if(await worldSelectionGate(ctx)) return; return next(); });
 bot.use(policeGate);
 bot.start(startCommand);
 bot.command("help",helpCommand);
@@ -85,6 +86,7 @@ bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
 bot.command("stats",playerStatsCommand);
+bot.action(/^world:choose:([a-z-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });
