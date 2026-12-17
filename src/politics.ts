@@ -156,17 +156,17 @@ export async function electionsCommand(ctx:Context){
  }
  if(op==="results"){
   const electionId=Number(kind);
-  const r=await pool.query<{status:string;office_type:string;district:string|null;candidate:string;platform:string;votes:string}>(`SELECT e.status,e.office_type,d.name district,p.display_name candidate,c.platform,c.votes::text
+  const r=await pool.query<{status:string;office_type:string;district:string|null;world_class:string|null;candidate:string;platform:string;votes:string}>(`SELECT e.status,e.office_type,d.name district,e.world_class,p.display_name candidate,c.platform,c.votes::text
    FROM city_elections e LEFT JOIN districts d ON d.id=e.district_id LEFT JOIN city_election_candidates c ON c.election_id=e.id
    LEFT JOIN players p ON p.id=c.player_id WHERE e.id=$1 ORDER BY c.votes DESC,c.registered_at`,[electionId]);
   if(!r.rowCount){await ctx.reply("Scrutin introuvable.");return;}
   const first=r.rows[0]!;
   await ctx.reply(`<b>🗳️ SCRUTIN #${electionId} · ${officeLabel(first.office_type)}</b>
-Statut : ${first.status} · ${first.district?esc(first.district):"National"}
+Statut : ${first.status} · ${first.district?esc(first.district):first.world_class?esc(first.world_class):"National"}
 ${r.rows.map(x=>`\n<b>${esc(x.candidate??"Candidat")}</b> — ${x.votes??"0"} voix\n<i>${esc(x.platform??"")}</i>`).join("")}`,{parse_mode:"HTML"});return;
  }
- const r=await pool.query<{id:string;office_type:string;district:string|null;status:string;registration_ends_at:Date;voting_ends_at:Date}>(`SELECT e.id::text,e.office_type,d.name district,e.status,e.registration_ends_at,e.voting_ends_at FROM city_elections e LEFT JOIN districts d ON d.id=e.district_id WHERE e.status IN ('registration','voting') ORDER BY e.created_at DESC LIMIT 30`);
- const rows=r.rows.map(x=>`#${x.id} · ${officeLabel(x.office_type)} ${x.district?"— "+esc(x.district):"national"} · ${x.status}\nFin candidatures : ${x.registration_ends_at.toLocaleString("fr-FR")} · fin vote : ${x.voting_ends_at.toLocaleString("fr-FR")}`);
+ const r=await pool.query<{id:string;office_type:string;district:string|null;world_class:string|null;status:string;registration_ends_at:Date;voting_ends_at:Date}>(`SELECT e.id::text,e.office_type,d.name district,e.world_class,e.status,e.registration_ends_at,e.voting_ends_at FROM city_elections e LEFT JOIN districts d ON d.id=e.district_id WHERE e.status IN ('registration','voting') ORDER BY e.created_at DESC LIMIT 30`);
+ const rows=r.rows.map(x=>`#${x.id} · ${officeLabel(x.office_type)} ${x.district?"— "+esc(x.district):x.world_class?"— "+esc(x.world_class):"national"} · ${x.status}\nFin candidatures : ${x.registration_ends_at.toLocaleString("fr-FR")} · fin vote : ${x.voting_ends_at.toLocaleString("fr-FR")}`);
  await ctx.reply("<b>🗳️ ÉLECTIONS DE LÜRK CITY</b>\n\n"+(rows.join("\n\n")||"Aucun scrutin ouvert.")+"\n\n<code>/elections open president</code>\n<code>/elections open legislative</code>\n<code>/elections open district_chief</code>\n<code>/elections candidate ID programme...</code>\n<code>/elections vote ID_ELECTION ID_CANDIDAT</code>\n<code>/elections results ID</code>",{parse_mode:"HTML"});
 }
 export async function governmentCommand(ctx:Context){
@@ -184,8 +184,8 @@ export async function governmentCommand(ctx:Context){
   await ctx.reply(required==="president"?"Décret transmis au registre exécutif.":required==="legislative"?"Proposition de loi déposée au Parlement.":required==="prime_minister"?"Programme gouvernemental transmis pour ton univers.":"Plan municipal transmis au registre de ta ville.");
   return;
  }
- const r=await pool.query<{office_type:string;district:string|null;term_ends_at:Date}>(`SELECT o.office_type,d.name district,o.term_ends_at FROM city_government_offices o LEFT JOIN districts d ON d.id=o.district_id WHERE o.player_id=$1 AND o.active AND o.term_ends_at>NOW() ORDER BY o.office_type`,[p.id]);
- const offices=r.rows.map(x=>`<b>${officeLabel(x.office_type)}</b>${x.district?" · "+esc(x.district):""} — mandat jusqu'au ${x.term_ends_at.toLocaleDateString("fr-FR")}\n${officeRules(x.office_type)}`);
+ const r=await pool.query<{office_type:string;district:string|null;world_class:string|null;term_ends_at:Date}>(`SELECT o.office_type,d.name district,o.world_class,o.term_ends_at FROM city_government_offices o LEFT JOIN districts d ON d.id=o.district_id WHERE o.player_id=$1 AND o.active AND o.term_ends_at>NOW() ORDER BY o.office_type`,[p.id]);
+ const offices=r.rows.map(x=>`<b>${officeLabel(x.office_type)}</b>${x.district?" · "+esc(x.district):x.world_class?" · "+esc(x.world_class):""} — mandat jusqu'au ${x.term_ends_at.toLocaleDateString("fr-FR")}\n${officeRules(x.office_type)}`);
  await ctx.reply("<b>🏛️ INSTITUTIONS & MANDATS</b>\n\n"+(offices.join("\n\n")||"Tu n'occupes aucun mandat.")+"\n\n<code>/government decree TEXTE</code> — président\n<code>/government law TEXTE</code> — député\n<code>/government district TEXTE</code> — chef de district\n\n<code>/government program TEXTE</code> — premier ministre\n<code>/government district TEXTE</code> — maire\n\nLes mandats durent 90 jours. Les pouvoirs sont limités au territoire de chaque fonction.",{parse_mode:"HTML"});
 }
 
