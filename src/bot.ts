@@ -20,7 +20,7 @@ import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import { professionCommand, professionCallback } from "./profession.js";
-import { quickMenuCommand, quickAction, quickHelpCommand } from "./quick_menu.js";
+import { quickMenuCommand, quickAction, quickHelpCommand, earningCenter } from "./quick_menu.js";
 import {
  businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,
  leaderboardCommand,menuCommand,newsCommand,
@@ -44,7 +44,7 @@ bot.command("aide",quickHelpCommand);
 bot.command("profil",profileCommand);
 bot.command("travail",async ctx=>{const done=await workCommand(ctx);if(done)await maybeCareerOffer(ctx);});
 bot.command("ville",cityCommand);
-bot.command("gagner",async ctx=>{await quickMenuCommand(ctx);});
+bot.command("gagner",earningCenter);
 bot.command("menu",quickMenuCommand);
 bot.command("profession",professionCommand);
 bot.command("metier",professionCommand);
