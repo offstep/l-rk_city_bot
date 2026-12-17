@@ -55,11 +55,11 @@ async function professionWork(ctx:Context){
   const locked=await c.query("SELECT last_task_at FROM player_professions WHERE player_id=$1 FOR UPDATE",[p.id]);
   if(locked.rows[0]?.last_task_at&&Date.now()-new Date(locked.rows[0].last_task_at).getTime()<30*60*1000){await c.query("ROLLBACK");await ctx.reply("⏳ Ta prochaine mission sera disponible dans 30 minutes.");return;}
   await c.query("UPDATE player_professions SET professional_xp=professional_xp+$1,professional_level=LEAST(20,((professional_xp+$1)/100)::int+1),last_task_at=NOW(),updated_at=NOW() WHERE player_id=$2",[xp,p.id]);
-  await c.query("UPDATE players SET cash=cash+$1,experience=experience+10 WHERE id=$2",[reward,p.id]);
+  await c.query("UPDATE players SET cash=cash+$1,experience=experience+10,reputation=LEAST(1000,reputation+1) WHERE id=$2",[reward,p.id]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'profession_work',$2::jsonb)",[p.id,JSON.stringify({profession:prof.profession,reward,xp})]);
   await c.query("COMMIT");
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
- await ctx.reply("<b>✅ MISSION TERMINÉE</b>\n"+role.task+"\n💰 +"+reward.toLocaleString("fr-FR")+" ₡\n⭐ +"+xp+" XP métier · +10 XP citoyen",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("📊 Mon métier","quick:profession")],[Markup.button.callback("🏙️ Menu","quick:menu")]])});
+ await ctx.reply("<b>✅ MISSION TERMINÉE</b>\n"+role.task+"\n💰 +"+reward.toLocaleString("fr-FR")+" ₡\n⭐ +"+xp+" XP métier · +10 XP citoyen · +1 réputation",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("📊 Mon métier","quick:profession")],[Markup.button.callback("🏙️ Menu","quick:menu")]])});
 }
 async function lawyerCases(ctx:Context){
  const p=await getPlayer(ctx);if(!p)return;
