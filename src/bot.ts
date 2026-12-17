@@ -101,6 +101,7 @@ bot.action("menu:businesses",async ctx=>{await ctx.answerCbQuery();await busines
 bot.action("menu:organizations",async ctx=>{await ctx.answerCbQuery();await organizationsCommand(ctx);});
 bot.action("menu:institutions",async ctx=>{await ctx.answerCbQuery();await institutionsCommand(ctx);});
 bot.action("menu:bank",async ctx=>{await ctx.answerCbQuery();await bankCommand(ctx);});
+bot.action("menu:transfer",async ctx=>{await ctx.answerCbQuery();await ctx.reply("💸 <b>Faire un virement</b>\n\nEnvoie simplement :\n<code>/transfer @pseudo 500</code>\n\nLe joueur doit avoir lancé /start dans LÜRK CITY. Le montant est prélevé sur ton compte bancaire.",{parse_mode:"HTML"});});
 bot.action("menu:crimebank",async ctx=>{await ctx.answerCbQuery();await criminalBankCommand(ctx);});
 bot.action("menu:blackmarket",async ctx=>{await ctx.answerCbQuery();await blackMarketCommand(ctx);});
 

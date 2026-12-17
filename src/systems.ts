@@ -10,19 +10,19 @@ export async function sendCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start avant d'effectuer un transfert.");return;}
  const [target,raw,...memoParts]=args(ctx);const amount=raw&&/^\d{1,15}$/.test(raw)?BigInt(raw):0n;
  const username=(target??"").replace(/^@/,"").trim();
- if(!username||amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER)){await ctx.reply("Utilisation : /transfer @pseudo montant [motif]");return;}
+ if(!username||amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER)){await ctx.reply("💸 Pour envoyer de l'argent : /transfer @pseudo 500\nTu peux ajouter un motif après le montant.");return;}
  const memo=memoParts.join(" ").slice(0,180);
  const c=await pool.connect();try{
   await c.query("BEGIN");
   const locked=await c.query<{id:string;display_name:string;bank_balance:string;username:string|null}>("SELECT id,display_name,bank_balance::text,username FROM players WHERE id=$1 OR LOWER(username)=LOWER($2) ORDER BY id FOR UPDATE",[p.id,username]);
   const sender=locked.rows.find(x=>x.id===p.id);
-  const recipient=locked.rows.find(x=>x.id!==p.id&&x.username?.toLowerCase()===username.toLowerCase());
-  if(!recipient){await c.query("ROLLBACK");await ctx.reply("Destinataire introuvable. Il doit avoir lancé /start et posséder un pseudo Telegram.");return;}
+  const recipient=locked.rows.find(x=>x.username?.toLowerCase()===username.toLowerCase());
+  if(!recipient){await c.query("ROLLBACK");await ctx.reply("Destinataire introuvable. Vérifie son @pseudo : il doit avoir lancé /start dans LÜRK CITY.");return;}
+  if(recipient.id===p.id){await c.query("ROLLBACK");await ctx.reply("Tu ne peux pas te faire un virement à toi-même.");return;}
   if(!sender||BigInt(sender.bank_balance)<amount){await c.query("ROLLBACK");await ctx.reply("Solde bancaire insuffisant. Consulte /bank pour voir ton compte.");return;}
   await c.query("UPDATE players SET bank_balance=bank_balance-$1 WHERE id=$2",[amount.toString(),p.id]);
   await c.query("UPDATE players SET bank_balance=bank_balance+$1 WHERE id=$2",[amount.toString(),recipient.id]);
-  await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'bank_transfer',$4)",[p.id,recipient.id,amount.toString(),memo||"Virement entre citoyens"]);
-  await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'bank_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,amount:amount.toString()})]);
+  await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'player_transfer',$4)",[p.id,recipient.id,amount.toString(),memo||"Virement entre citoyens"]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'money_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,amount:amount.toString()})]);
   await c.query("COMMIT");
   await ctx.reply("<b>✓ VIREMENT EFFECTUÉ</b>\nDestinataire : "+esc(recipient.display_name)+"\nMontant : <b>"+money(amount)+"</b>\nNouveau solde : <b>"+money(BigInt(sender.bank_balance)-amount)+"</b>"+(memo?"\nMotif : "+esc(memo):""),{parse_mode:"HTML"});
