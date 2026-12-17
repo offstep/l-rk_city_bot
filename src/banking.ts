@@ -1,5 +1,6 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
+import { buildInstallmentPlan, calculateCreditLimit, calculateLatePenalty, calculateTotalDue, resolveCreditTerms } from "./credit_logic.js";
 
 const money=(v:string|number|bigint)=>new Intl.NumberFormat("fr-FR").format(Number(v))+" ₡";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -10,9 +11,34 @@ async function getPlayer(ctx:Context){
  return r.rows[0]??null;
 }
 async function withTx<T>(fn:(c:import("pg").PoolClient)=>Promise<T>){const c=await pool.connect();try{await c.query("BEGIN");const v=await fn(c);await c.query("COMMIT");return v;}catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}}
+async function refreshLoanPenalties(playerId:string){
+ await withTx(async client=>{
+  const loans=await client.query<{id:string}>("SELECT id FROM city_player_loans WHERE player_id=$1 AND status IN ('active','defaulted') FOR UPDATE",[playerId]);
+  for(const loan of loans.rows){
+   const installments=await client.query<{installment_no:number;amount_due:string;amount_paid:string;due_at:Date;penalty_accrued:string;penalty_paid:string;penalty_days_charged:number}>(
+    "SELECT installment_no,amount_due::text,amount_paid::text,due_at,penalty_accrued::text,penalty_paid::text,penalty_days_charged FROM city_player_loan_installments WHERE loan_id=$1 AND status='pending' ORDER BY installment_no FOR UPDATE",[loan.id]);
+   for(const item of installments.rows){
+    const overdueDays=Math.max(0,Math.floor((Date.now()-new Date(item.due_at).getTime())/86_400_000));
+    const added=calculateLatePenalty(BigInt(item.amount_due)-BigInt(item.amount_paid),overdueDays,item.penalty_days_charged,BigInt(item.penalty_accrued),BigInt(item.amount_due));
+    if(added>0n||overdueDays>item.penalty_days_charged){
+     await client.query("UPDATE city_player_loan_installments SET penalty_accrued=penalty_accrued+$1,penalty_days_charged=GREATEST(penalty_days_charged,$2) WHERE loan_id=$3 AND installment_no=$4",
+      [added.toString(),overdueDays,loan.id,item.installment_no]);
+    }
+   }
+   const totals=await client.query<{remaining:string;penalty_balance:string;is_defaulted:boolean}>(
+    "SELECT COALESCE(SUM(amount_due-amount_paid),0)::text AS remaining,COALESCE(SUM(penalty_accrued-penalty_paid),0)::text AS penalty_balance,COALESCE(BOOL_OR(amount_paid<amount_due AND due_at<=NOW()-INTERVAL '30 days'),FALSE) AS is_defaulted FROM city_player_loan_installments WHERE loan_id=$1",[loan.id]);
+   const t=totals.rows[0]!;
+   const fullyPaid=BigInt(t.remaining)===0n&&BigInt(t.penalty_balance)===0n;
+   await client.query("UPDATE city_player_loans SET remaining=$1,penalty_balance=$2,status=CASE WHEN $3 THEN 'repaid' WHEN $4 THEN 'defaulted' ELSE status END,defaulted_at=CASE WHEN $4 THEN COALESCE(defaulted_at,NOW()) ELSE defaulted_at END,updated_at=NOW() WHERE id=$5",
+    [t.remaining,t.penalty_balance,fullyPaid,t.is_defaulted,loan.id]);
+  }
+ });
+}
+
 
 export async function bankCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
+ await refreshLoanPenalties(p.id);
  const [op,a,b]=args(ctx);
  if(op==="deposit"||op==="withdraw"){
   const n=a&&/^\d{1,15}$/.test(a)?BigInt(a):0n;if(n<=0n){await ctx.reply("Usage : /bank deposit 500 ou /bank withdraw 500");return;}
@@ -20,65 +46,101 @@ export async function bankCommand(ctx:Context){
   await ctx.reply(result==="ok"?"✓ "+(op==="deposit"?"Dépôt":"Retrait")+" confirmé : "+money(n):result==="funds"?"Solde insuffisant.":"Compte introuvable.");return;
  }
  if(op==="loan"){
-  const n=a&&/^\d{1,12}$/.test(a)?BigInt(a):0n;
-  if(n<1000n||n>100000n){await ctx.reply("Usage : /bank loan 10000 (entre 1 000 et 100 000 ₡).");return;}
-  const result=await withTx(async c=>{const r=await c.query<{level:number;cash:string}>("SELECT level,cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!r.rows[0]||r.rows[0].level<3)return "level";const active=await c.query("SELECT 1 FROM city_player_loans WHERE player_id=$1 AND status='active' LIMIT 1",[p.id]);if(active.rowCount)return "active";const rate=12;const total=n+ n*BigInt(rate)/100n;const due=await c.query<{id:string}>("INSERT INTO city_player_loans(player_id,principal,interest_rate,total_due,remaining,due_at) VALUES($1,$2,$3,$4,$4,NOW()+INTERVAL '7 days') RETURNING id",[p.id,n.toString(),rate,total.toString()]);await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES(NULL,$1,$2,'loan_disbursement','Prêt bancaire #' || $3::text)",[p.id,n.toString(),due.rows[0]?.id]);return {id:due.rows[0]?.id,total};});
-  if(result==="level")await ctx.reply("Niveau 3 requis pour demander un prêt.");else if(result==="active")await ctx.reply("Tu as déjà un prêt actif. Rembourse-le avant d'en demander un autre.");else await ctx.reply("Prêt accordé #"+(result as {id:string}).id+" : "+money(n)+" versés. Total à rembourser : "+money((result as {total:bigint}).total)+" (intérêt fixe de 12 %, échéance 7 jours).");return;
+  const n=a&&/^\\d{1,12}$/.test(a)?BigInt(a):0n;
+  const days=b?Number(b):7;
+  const terms=resolveCreditTerms(days);
+  if(n<=0n||!terms){
+   const limit=calculateCreditLimit(p.level,p.reputation);
+   await ctx.reply("<b>💳 OFFRES DE CRÉDIT</b>\\nLimite actuelle estimée : "+money(limit)+"\\n\\n7 jours : 6 % · 1 échéance\\n14 jours : 10 % · 2 échéances hebdomadaires\\n30 jours : 16 % · 4 échéances\\n\\nConditions : niveau 3 minimum, un seul crédit en cours.\\nRetard : 1 % par jour sur chaque échéance impayée, plafonné à 25 % de cette échéance. Défaut après 30 jours de retard.\\n\\nUsage : /bank loan montant [7|14|30]",{parse_mode:"HTML"});return;
+  }
+  const result=await withTx(async client=>{
+   const account=await client.query<{level:number;reputation:number}>("SELECT level,reputation FROM players WHERE id=$1 FOR UPDATE",[p.id]);
+   const user=account.rows[0];if(!user||user.level<3)return "level";
+   const limit=calculateCreditLimit(user.level,user.reputation);
+   if(n>limit)return {kind:"limit",limit};
+   const active=await client.query("SELECT 1 FROM city_player_loans WHERE player_id=$1 AND status IN ('active','defaulted') LIMIT 1",[p.id]);
+   if(active.rowCount)return "active";
+   const total=calculateTotalDue(n,terms.interestRate);
+   const start=new Date();
+   const plan=buildInstallmentPlan(total,terms,start);
+   const finalDue=plan[plan.length-1]!.dueAt;
+   const created=await client.query<{id:string}>(
+    "INSERT INTO city_player_loans(player_id,principal,interest_rate,total_due,remaining,due_at,term_days,installment_count,penalty_balance) VALUES($1,$2,$3,$4,$4,$5,$6,$7,0) RETURNING id",
+    [p.id,n.toString(),terms.interestRate,total.toString(),finalDue,terms.days,plan.length]);
+   const loanId=created.rows[0]!.id;
+   for(const item of plan){
+    await client.query("INSERT INTO city_player_loan_installments(loan_id,installment_no,amount_due,due_at) VALUES($1,$2,$3,$4)",
+     [loanId,item.installmentNo,item.amountDue.toString(),item.dueAt]);
+   }
+   await client.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);
+   await client.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES(NULL,$1,$2,'loan_disbursement','Crédit bancaire #' || $3::text)",[p.id,n.toString(),loanId]);
+   await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'credit_issued',$2)",[p.id,JSON.stringify({loan_id:loanId,principal:n.toString(),interest_rate:terms.interestRate,term_days:terms.days,total_due:total.toString()})]);
+   return {kind:"ok",id:loanId,total,rate:terms.interestRate,plan};
+  });
+  if(result==="level")await ctx.reply("Niveau 3 requis pour demander un crédit.");
+  else if(result==="active")await ctx.reply("Tu as déjà un crédit en cours ou en défaut. Régularise-le avant une nouvelle demande.");
+  else if(typeof result==="object"&&result.kind==="limit")await ctx.reply("Montant supérieur à ta limite actuelle : "+money(result.limit)+". Consulte /bank loan pour les offres.");
+  else if(typeof result==="object")await ctx.reply("💳 <b>Crédit accordé #"+result.id+"</b>\\nMontant reçu : "+money(n)+"\\nIntérêts : "+result.rate+" %\\nTotal à rembourser : <b>"+money(result.total)+"</b>\\n\\n"+result.plan.map((x)=>"Échéance "+x.installmentNo+" : "+money(x.amountDue)+" · "+x.dueAt.toLocaleDateString("fr-FR")).join("\\n")+"\\n\\nUtilise /bank repay "+result.id+" montant pour rembourser.",{parse_mode:"HTML"});
+  return;
  }
  if(op==="repay"){
-  const id=a,raw=b;const n=raw&&/^\d{1,15}$/.test(raw)?BigInt(raw):0n;if(!id||n<=0n){await ctx.reply("Usage : /bank repay ID montant");return;}
-  const result=await withTx(async c=>{const loan=await c.query<{remaining:string}>("SELECT remaining::text FROM city_player_loans WHERE id=$1 AND player_id=$2 AND status='active' FOR UPDATE",[id,p.id]);if(!loan.rows[0])return "loan";const r=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!r.rows[0]||BigInt(r.rows[0].cash)<n)return "funds";const paid=n>BigInt(loan.rows[0].remaining)?BigInt(loan.rows[0].remaining):n;const left=BigInt(loan.rows[0].remaining)-paid;await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[paid.toString(),p.id]);await c.query("UPDATE city_player_loans SET remaining=$1,status=CASE WHEN $1=0 THEN 'repaid' ELSE 'active' END,updated_at=NOW() WHERE id=$2",[left.toString(),id]);await c.query("INSERT INTO city_transactions(sender_player_id,amount,transaction_type,memo) VALUES($1,$2,'loan_repayment','Remboursement prêt #' || $3::text)",[p.id,paid.toString(),id]);return {paid,left};});
-  if(result==="loan")await ctx.reply("Prêt actif introuvable.");else if(result==="funds")await ctx.reply("Espèces insuffisantes.");else await ctx.reply("Remboursement : "+money((result as {paid:bigint}).paid)+". Reste dû : "+money((result as {left:bigint}).left)+".");return;
+  const id=a,raw=b;const requested=raw&&/^\\d{1,15}$/.test(raw)?BigInt(raw):0n;
+  if(!id||requested<=0n){await ctx.reply("Usage : /bank repay ID montant");return;}
+  const result=await withTx(async client=>{
+   const loan=await client.query<{remaining:string;penalty_balance:string;status:string}>(
+    "SELECT remaining::text,penalty_balance::text,status FROM city_player_loans WHERE id=$1 AND player_id=$2 AND status IN ('active','defaulted') FOR UPDATE",[id,p.id]);
+   if(!loan.rows[0])return "loan";
+   const cash=await client.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
+   if(!cash.rows[0])return "player";
+   if(BigInt(cash.rows[0].cash)<=0n)return "funds";
+   const totalOwed=BigInt(loan.rows[0].remaining)+BigInt(loan.rows[0].penalty_balance);
+   if(totalOwed<=0n)return "paid";
+   const amount=requested<totalOwed?requested:totalOwed;
+   if(BigInt(cash.rows[0].cash)<amount)return "funds";
+   let left=amount;
+   let penaltyPaid=left<BigInt(loan.rows[0].penalty_balance)?left:BigInt(loan.rows[0].penalty_balance);
+   let penaltyToAllocate=penaltyPaid;
+   const installments=await client.query<{installment_no:number;penalty_accrued:string;penalty_paid:string}>(
+    "SELECT installment_no,penalty_accrued::text,penalty_paid::text FROM city_player_loan_installments WHERE loan_id=$1 ORDER BY installment_no FOR UPDATE",[id]);
+   for(const item of installments.rows){
+    if(penaltyToAllocate<=0n)break;
+    const outstanding=BigInt(item.penalty_accrued)-BigInt(item.penalty_paid);
+    const applied=penaltyToAllocate<outstanding?penaltyToAllocate:outstanding;
+    if(applied>0n){
+     await client.query("UPDATE city_player_loan_installments SET penalty_paid=penalty_paid+$1 WHERE loan_id=$2 AND installment_no=$3",[applied.toString(),id,item.installment_no]);
+     penaltyToAllocate-=applied;
+    }
+   }
+   left-=penaltyPaid;
+   let installmentPaid=left;
+   const dueInstallments=await client.query<{installment_no:number;amount_due:string;amount_paid:string}>(
+    "SELECT installment_no,amount_due::text,amount_paid::text FROM city_player_loan_installments WHERE loan_id=$1 AND amount_paid<amount_due ORDER BY installment_no FOR UPDATE",[id]);
+   for(const item of dueInstallments.rows){
+    if(left<=0n)break;
+    const outstanding=BigInt(item.amount_due)-BigInt(item.amount_paid);
+    const applied=left<outstanding?left:outstanding;
+    await client.query("UPDATE city_player_loan_installments SET amount_paid=amount_paid+$1,status=CASE WHEN amount_paid+$1>=amount_due THEN 'paid' ELSE 'pending' END WHERE loan_id=$2 AND installment_no=$3",[applied.toString(),id,item.installment_no]);
+    left-=applied;
+   }
+   const totals=await client.query<{remaining:string;penalty_balance:string}>(
+    "SELECT COALESCE(SUM(amount_due-amount_paid),0)::text AS remaining,COALESCE(SUM(penalty_accrued-penalty_paid),0)::text AS penalty_balance FROM city_player_loan_installments WHERE loan_id=$1",[id]);
+   const remaining=BigInt(totals.rows[0]!.remaining),penaltyBalance=BigInt(totals.rows[0]!.penalty_balance);
+   const status=remaining===0n&&penaltyBalance===0n?"repaid":loan.rows[0].status;
+   await client.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[amount.toString(),p.id]);
+   await client.query("UPDATE city_player_loans SET remaining=$1,penalty_balance=$2,status=$3,updated_at=NOW() WHERE id=$4",[remaining.toString(),penaltyBalance.toString(),status,id]);
+   await client.query("INSERT INTO city_player_loan_payments(loan_id,player_id,amount,penalty_paid,installment_paid) VALUES($1,$2,$3,$4,$5)",[id,p.id,amount.toString(),penaltyPaid.toString(),installmentPaid.toString()]);
+   await client.query("INSERT INTO city_transactions(sender_player_id,amount,transaction_type,memo) VALUES($1,$2,'loan_repayment','Remboursement crédit #' || $3::text)",[p.id,amount.toString(),id]);
+   await client.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'credit_repayment',$2)",[p.id,JSON.stringify({loan_id:id,amount:amount.toString(),penalty_paid:penaltyPaid.toString(),installment_paid:installmentPaid.toString()})]);
+   return {amount,penaltyPaid,installmentPaid,remaining,penaltyBalance,status};
+  });
+  if(result==="loan")await ctx.reply("Crédit actif introuvable.");
+  else if(result==="player")await ctx.reply("Compte citoyen introuvable.");
+  else if(result==="funds")await ctx.reply("Espèces insuffisantes pour ce remboursement.");
+  else if(result==="paid")await ctx.reply("Ce crédit est déjà intégralement réglé.");
+  else await ctx.reply("✓ <b>Remboursement enregistré</b>\\nPayé : "+money(result.amount)+"\\nPénalités réglées : "+money(result.penaltyPaid)+"\\nÉchéances réglées : "+money(result.installmentPaid)+"\\nReste des échéances : "+money(result.remaining)+"\\nPénalités restantes : "+money(result.penaltyBalance)+"\\nStatut : "+(result.status==="repaid"?"Soldé":result.status==="defaulted"?"En défaut":"En cours"),{parse_mode:"HTML"});
+  return;
  }
- const loans=await pool.query<{id:string;remaining:string;interest_rate:number;due_at:Date}>("SELECT id,remaining::text,interest_rate,due_at FROM city_player_loans WHERE player_id=$1 AND status='active' ORDER BY due_at",[p.id]);
- await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\nEspèces : "+money(p.cash)+"\nCompte courant : "+money(p.bank_balance)+"\n\n<b>Prêts actifs</b>\n"+(loans.rows.map(x=>"#"+x.id+" · reste "+money(x.remaining)+" · "+x.interest_rate+" % · échéance "+new Date(x.due_at).toLocaleDateString("fr-FR")).join("\n")||"Aucun prêt actif.")+"\n\n/bank deposit montant\n/bank withdraw montant\n/bank loan montant (niveau 3+)\n/bank repay ID montant\n/bank — consulter les prêts",{parse_mode:"HTML"});
-}
-
-export async function criminalBankCommand(ctx:Context){
- const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const banks=await pool.query<{id:number;name:string;description:string;min_level:number;min_reputation:number;fee_rate:number}>("SELECT id,name,description,min_level,min_reputation,fee_rate FROM city_criminal_banks WHERE active=TRUE ORDER BY id");
- const lines=banks.rows.map(x=>{const eligible=p.level>=x.min_level&&p.reputation>=x.min_reputation&&(x.id!==2||p.social_path==="underworld");return (eligible?"🟢":"🔒")+" <b>#"+x.id+" · "+esc(x.name)+"</b>\n"+esc(x.description)+"\nAccès : niveau "+x.min_level+", réputation "+x.min_reputation+(x.id===2?", parcours Underworld":"")+" · Frais : "+x.fee_rate+" %";});
- const [sub,idRaw,amountRaw]=args(ctx);
- if(sub==="deposit"||sub==="withdraw"){
-  const id=Number(idRaw),n=amountRaw&&/^\d{1,15}$/.test(amountRaw)?BigInt(amountRaw):0n;
-  if(!Number.isSafeInteger(id)||n<=0n){await ctx.reply("Usage : /crimebank deposit ID montant ou /crimebank withdraw ID montant");return;}
-  const result=await withTx(async c=>{const bank=await c.query<{name:string;min_level:number;min_reputation:number;fee_rate:number}>("SELECT name,min_level,min_reputation,fee_rate FROM city_criminal_banks WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);if(!bank.rows[0])return "bank";if(p.level<bank.rows[0].min_level||p.reputation<bank.rows[0].min_reputation||(id===2&&p.social_path!=="underworld"))return "access";const account=await c.query<{balance:string}>("SELECT balance::text FROM city_criminal_accounts WHERE player_id=$1 AND bank_id=$2 FOR UPDATE",[p.id,id]);const fee=n*BigInt(bank.rows[0].fee_rate)/100n;if(sub==="deposit"){const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!cash.rows[0]||BigInt(cash.rows[0].cash)<n)return "funds";await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[n.toString(),p.id]);await c.query("INSERT INTO city_criminal_accounts(player_id,bank_id,balance) VALUES($1,$2,$3) ON CONFLICT(player_id,bank_id) DO UPDATE SET balance=city_criminal_accounts.balance+EXCLUDED.balance",[p.id,id,(n-fee).toString()]);}else{if(!account.rows[0]||BigInt(account.rows[0].balance)<n)return "funds";await c.query("UPDATE city_criminal_accounts SET balance=balance-$1 WHERE player_id=$2 AND bank_id=$3",[n.toString(),p.id,id]);await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[n.toString(),p.id]);}await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'criminal_bank_transaction',$2)",[p.id,JSON.stringify({bank_id:id,operation:sub,amount:n.toString(),fee:fee.toString()})]);return bank.rows[0].name;});
-  await ctx.reply(result==="bank"?"Banque introuvable.":result==="access"?"Tes conditions d'accès ne sont pas remplies.":result==="funds"?"Solde insuffisant.":"Opération réalisée auprès de "+esc(result as string)+".",{parse_mode:"HTML"});return;
- }
- const accounts=await pool.query<{name:string;balance:string}>("SELECT b.name,a.balance::text FROM city_criminal_accounts a JOIN city_criminal_banks b ON b.id=a.bank_id WHERE a.player_id=$1 ORDER BY b.id",[p.id]);
- await ctx.reply("<b>🕶️ RÉSEAU BANCAIRE CLANDESTIN</b>\n\n"+lines.join("\n\n")+"\n\n<b>Tes comptes</b>\n"+(accounts.rows.map(x=>esc(x.name)+" : "+money(x.balance)).join("\n")||"Aucun compte clandestin.")+"\n\n/crimebank deposit ID montant\n/crimebank withdraw ID montant",{parse_mode:"HTML"});
-}
-
-export async function blackMarketCommand(ctx:Context){
- const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const [sub,idRaw,qtyRaw]=args(ctx);
- if(sub==="buy"){
-  const id=Number(idRaw),qty=qtyRaw&&/^\d{1,3}$/.test(qtyRaw)?Number(qtyRaw):1;
-  if(!Number.isSafeInteger(id)||id<1||qty<1||qty>20){await ctx.reply("Usage : /blackmarket buy ID [quantité]");return;}
-  const result=await withTx(async c=>{const item=await c.query<{name:string;price:string;min_level:number;min_reputation:number;underworld_only:boolean;stock:number}>("SELECT name,price::text,min_level,min_reputation,underworld_only,stock FROM city_black_market_items WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);if(!item.rows[0])return "item";const x=item.rows[0];if(p.level<x.min_level||p.reputation<x.min_reputation||(x.underworld_only&&p.social_path!=="underworld"))return "access";if(x.stock<qty)return "stock";const total=BigInt(x.price)*BigInt(qty);const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!cash.rows[0]||BigInt(cash.rows[0].cash)<total)return "funds";await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[total.toString(),p.id]);await c.query("UPDATE city_black_market_items SET stock=stock-$1 WHERE id=$2",[qty,id]);await c.query("INSERT INTO city_black_market_purchases(player_id,item_id,quantity,total_paid) VALUES($1,$2,$3,$4)",[p.id,id,qty,total.toString()]);await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'black_market_purchase',$2)",[p.id,JSON.stringify({item_id:id,quantity:qty,total:total.toString()})]);return {name:x.name,total};});
-  if(result==="item")await ctx.reply("Article introuvable.");else if(result==="access")await ctx.reply("Tu ne remplis pas les conditions d'accès.");else if(result==="stock")await ctx.reply("Stock insuffisant.");else if(result==="funds")await ctx.reply("Espèces insuffisantes.");else await ctx.reply("Achat fictif enregistré : "+esc((result as {name:string}).name)+" · "+money((result as {total:bigint}).total),{parse_mode:"HTML"});return;
- }
- const items=await pool.query<{id:number;name:string;category:string;description:string;price:string;min_level:number;min_reputation:number;underworld_only:boolean;stock:number}>("SELECT id,name,category,description,price::text,min_level,min_reputation,underworld_only,stock FROM city_black_market_items WHERE active=TRUE ORDER BY category,id");
- await ctx.reply("<b>🌑 MARCHÉ NOIR DE LÜRK CITY</b>\nLes articles et échanges sont entièrement fictifs et propres à l'univers du jeu.\n\n"+(items.rows.map(x=>"<b>#"+x.id+" · "+esc(x.name)+"</b> — "+money(x.price)+"\n"+esc(x.category)+" · Stock "+x.stock+"\n"+esc(x.description)+"\nAccès : niveau "+x.min_level+", réputation "+x.min_reputation+(x.underworld_only?", Underworld":"") ).join("\n\n")||"Aucun vendeur disponible.")+"\n\n/blackmarket buy ID [quantité]",{parse_mode:"HTML"});
-}
-
-export async function cityMissionsCommand(ctx:Context){
- const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- await withTx(async c=>{await c.query(`INSERT INTO city_player_missions(player_id,mission_code,title,description,action_type,target_count,reward,assigned_on)
- SELECT $1,x.code,x.title,x.description,x.action_type,x.target_count,x.reward,CURRENT_DATE FROM (VALUES
- ('work3','Rythme de la ville','Effectue trois services rémunérés.','work',3,700::bigint),
- ('travel2','Explorateur urbain','Visite deux quartiers différents.','travel',2,450::bigint),
- ('crime1','Risque calculé','Termine un scénario criminel fictif.','crime_operation_completed',1,900::bigint),
- ('bank1','Premier virement','Effectue un virement bancaire.','bank_transfer',1,350::bigint),
- ('street2','Présence dans la rue','Effectue deux missions de rue.','street_job',2,600::bigint)
- ) x(code,title,description,action_type,target_count,reward) ON CONFLICT(player_id,mission_code,assigned_on) DO NOTHING`,[p.id]);});
- const r=await pool.query<{id:string;mission_code:string;title:string;description:string;action_type:string;target_count:number;reward:string;claimed_at:Date|null;progress:string}>("SELECT m.id,m.mission_code,m.title,m.description,m.action_type,m.target_count,m.reward::text,m.claimed_at,(SELECT COUNT(*)::text FROM player_actions a WHERE a.player_id=m.player_id AND a.action_type=m.action_type AND a.created_at>=m.assigned_on::timestamptz AND a.created_at<m.assigned_on::timestamptz+INTERVAL '1 day') progress FROM city_player_missions m WHERE m.player_id=$1 AND m.assigned_on=CURRENT_DATE ORDER BY m.id",[p.id]);
- const lines=r.rows.map(x=>{const n=Math.min(Number(x.progress),x.target_count),done=n>=x.target_count;return (done?"✅":"◈")+" <b>#"+x.id+" · "+esc(x.title)+"</b>\n"+esc(x.description)+"\nProgression : "+n+"/"+x.target_count+" · Récompense : "+money(x.reward)+(x.claimed_at?" · Déjà réclamée":done?"\n/mission claim "+x.id:"");});
- await ctx.reply("<b>🎯 MISSIONS DE LÜRK CITY</b>\nMissions renouvelées chaque jour et validées à partir de tes actions.\n\n"+lines.join("\n\n")+"\n\n/mission claim ID",{parse_mode:"HTML"});
-}
-export async function claimCityMissionCommand(ctx:Context){
- const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const id=args(ctx)[0];if(!id||!/^\d+$/.test(id)){await ctx.reply("Usage : /mission claim ID");return;}
- const result=await withTx(async c=>{const q=await c.query<{id:string;reward:string;action_type:string;target_count:number;claimed_at:Date|null}>("SELECT id,reward::text,action_type,target_count,claimed_at FROM city_player_missions WHERE id=$1 AND player_id=$2 AND assigned_on=CURRENT_DATE FOR UPDATE",[id,p.id]);const x=q.rows[0];if(!x)return "missing";if(x.claimed_at)return "claimed";const n=await c.query<{count:string}>("SELECT COUNT(*)::text count FROM player_actions WHERE player_id=$1 AND action_type=$2 AND created_at>=CURRENT_DATE AND created_at<CURRENT_DATE+INTERVAL '1 day'",[p.id,x.action_type]);if(Number(n.rows[0]?.count??0)<x.target_count)return "progress";await c.query("UPDATE players SET cash=cash+$1,experience=experience+25 WHERE id=$2",[x.reward,p.id]);await c.query("UPDATE city_player_missions SET claimed_at=NOW() WHERE id=$1",[id]);await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'city_mission_reward',$2)",[p.id,JSON.stringify({mission_id:id,reward:x.reward})]);return x.reward;});
- if(result==="missing")await ctx.reply("Mission introuvable.");else if(result==="claimed")await ctx.reply("Récompense déjà récupérée.");else if(result==="progress")await ctx.reply("Objectif non atteint. Consulte /missions.");else await ctx.reply("🏆 Mission terminée : +"+money(result as string)+" et +25 XP.");
+ const loans=await pool.query<{id:string;principal:string;remaining:string;penalty_balance:string;interest_rate:number;term_days:number;due_at:Date;status:string;next_due:Date|null;next_amount:string|null}>(
+  "SELECT l.id,l.principal::text,l.remaining::text,l.penalty_balance::text,l.interest_rate,l.term_days,l.due_at,l.status,(SELECT i.due_at FROM city_player_loan_installments i WHERE i.loan_id=l.id AND i.amount_paid<i.amount_due ORDER BY i.installment_no LIMIT 1) AS next_due,(SELECT (i.amount_due-i.amount_paid)::text FROM city_player_loan_installments i WHERE i.loan_id=l.id AND i.amount_paid<i.amount_due ORDER BY i.installment_no LIMIT 1) AS next_amount FROM city_player_loans l WHERE l.player_id=$1 AND l.status IN ('active','defaulted') ORDER BY l.due_at",[p.id]);
+ await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\\nEspèces : "+money(p.cash)+"\\nCompte courant : "+money(p.bank_balance)+"\\n\\n<b>Crédits</b>\\n"+(loans.rows.map(x=>"#"+x.id+" · "+(x.status==="defaulted"?"⚠️ EN DÉFAUT":"EN COURS")+"\\nCapital initial : "+money(x.principal)+" · Intérêt : "+x.interest_rate+" % · Durée : "+x.term_days+" jours\\nProchaine échéance : "+(x.next_due?new Date(x.next_due).toLocaleDateString("fr-FR")+" · "+money(x.next_amount??"0"):"aucune")+"\\nReste à payer : "+money(x.remaining)+" · Pénalités : "+money(x.penalty_balance)).join("\\n\\n")||"Aucun crédit en cours.")+"\\n\\n<b>Offres disponibles</b>\\n7 jours : 6 % · 14 jours : 10 % · 30 jours : 16 %\\nLimite estimée : "+money(calculateCreditLimit(p.level,p.reputation))+"\\n\\n/bank deposit montant\\n/bank withdraw montant\\n/bank transfer @pseudo montant\\n/bank loan montant [7|14|30]\\n/bank repay ID montant\\n/bank — consulter le compte",{parse_mode:"HTML"});
 }
