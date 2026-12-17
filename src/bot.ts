@@ -1,7 +1,7 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
-import { cityCommand, travelCommand, travelToDistrict, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
+import { cityCommand, travelCommand, travelToDistrict, cityCallback, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
@@ -17,6 +17,7 @@ import { dialogueCommand, lawyerCommand, sceneCommand, unknownCommandReply } fro
 import { jailCommand, policeCommand, policeGate, maybePolicePatrol } from "./police.js";
 import { courtCommand } from "./court.js";
 import { pathCommand } from "./paths.js";
+import { worldChangeCommand, worldChangeCallback } from "./world_transition.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
 import { professionCommand, professionCallback } from "./profession.js";
@@ -60,6 +61,8 @@ bot.command("work",async ctx=>{const completed=await workCommand(ctx);if(complet
 bot.command("career",careerCommand);
 bot.command("jobaccept",acceptJobCommand);
 bot.command("city",cityCommand);
+bot.command("worldchange",worldChangeCommand);
+bot.command("changerunivers",worldChangeCommand);
 bot.command("travel",async ctx=>{await travelCommand(ctx);await maybePolicePatrol(ctx);await maybeNpcIntervention(ctx,"travel");});
 bot.command("top",leaderboardCommand);
 bot.command("businesses",businessesCommand);
@@ -98,7 +101,8 @@ bot.command("stats",playerStatsCommand);
 bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
 bot.action(/^profession:/,professionCallback);
 bot.action(/^quick:/,quickAction);
-bot.action(/^city:travel:([a-z-]+)$/,async ctx=>{await ctx.answerCbQuery();await travelToDistrict(ctx,ctx.match[1]!);});
+bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);
+bot.action(/^worldchange:confirm:(underworld|high_society|corporate|citizen)$/,worldChangeCallback);
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });
