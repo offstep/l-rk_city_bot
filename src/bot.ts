@@ -1,5 +1,6 @@
 import { Telegraf } from "telegraf";
-import { npcCommand, maybeNpcIntervention, npcEncounterAction, npcQuickReply, playerStatsCommand } from "./npc.js";
+import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
+import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
@@ -38,6 +39,7 @@ bot.command("profile",profileCommand);
 bot.command("bank",bankCommand);
 bot.command("crimebank",criminalBankCommand);
 bot.command("blackmarket",blackMarketCommand);
+bot.command("market",blackMarketCommand); // raccourci simple du marché noir
 bot.command("missions",cityMissionsCommand);
 bot.command("mission",async ctx=>{const t=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/);if(t[1]==="claim")await claimCityMissionCommand(ctx);else await cityMissionsCommand(ctx);});
 bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcIntervention(ctx,"daily");});
@@ -74,13 +76,11 @@ bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
 bot.command("stats",playerStatsCommand);
-bot.action(/^npc:quick:([0-9a-f-]{36}):(prove|file|leave)$/,async ctx=>{
- await npcQuickReply(ctx,ctx.match[1]!,ctx.match[2] as "prove"|"file"|"leave");
+bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
+ await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });
 bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
- const action=ctx.match[1] as "talk"|"recruit"|"negotiate";
- const encounterId=ctx.match[2]!;
- await npcEncounterAction(ctx,action,encounterId);
+ await npcDialogueStart(ctx,ctx.match[1] as "talk"|"recruit"|"negotiate",ctx.match[2]!);
 });
 bot.command("relations",npcRelationsCommand);
 bot.command("transfer",sendCommand);

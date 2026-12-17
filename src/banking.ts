@@ -1,6 +1,7 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
 import { buildInstallmentPlan, calculateCreditLimit, calculateLatePenalty, calculateTotalDue, resolveCreditTerms } from "./credit_logic.js";
+import { calculateMarketPrice, calculateMarketResale, marketDiscountLabel } from "./market_logic.js";
 
 const money=(v:string|number|bigint)=>new Intl.NumberFormat("fr-FR").format(Number(v))+" ₡";
 const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -210,14 +211,102 @@ export async function criminalBankCommand(ctx:Context){
 export async function blackMarketCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const [sub,idRaw,qtyRaw]=args(ctx);
- if(sub==="buy"){
-  const id=Number(idRaw),qty=qtyRaw&&/^\d{1,3}$/.test(qtyRaw)?Number(qtyRaw):1;
-  if(!Number.isSafeInteger(id)||id<1||qty<1||qty>20){await ctx.reply("Usage : /blackmarket buy ID [quantité]");return;}
-  const result=await withTx(async c=>{const item=await c.query<{name:string;price:string;min_level:number;min_reputation:number;underworld_only:boolean;stock:number}>("SELECT name,price::text,min_level,min_reputation,underworld_only,stock FROM city_black_market_items WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);if(!item.rows[0])return "item";const x=item.rows[0];if(p.level<x.min_level||p.reputation<x.min_reputation||(x.underworld_only&&p.social_path!=="underworld"))return "access";if(x.stock<qty)return "stock";const total=BigInt(x.price)*BigInt(qty);const cash=await c.query<{cash:string}>("SELECT cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);if(!cash.rows[0]||BigInt(cash.rows[0].cash)<total)return "funds";await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[total.toString(),p.id]);await c.query("UPDATE city_black_market_items SET stock=stock-$1 WHERE id=$2",[qty,id]);await c.query("INSERT INTO city_black_market_purchases(player_id,item_id,quantity,total_paid) VALUES($1,$2,$3,$4)",[p.id,id,qty,total.toString()]);await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'black_market_purchase',$2)",[p.id,JSON.stringify({item_id:id,quantity:qty,total:total.toString()})]);return {name:x.name,total};});
-  if(result==="item")await ctx.reply("Article introuvable.");else if(result==="access")await ctx.reply("Tu ne remplis pas les conditions d'accès.");else if(result==="stock")await ctx.reply("Stock insuffisant.");else if(result==="funds")await ctx.reply("Espèces insuffisantes.");else await ctx.reply("Achat fictif enregistré : "+esc((result as {name:string}).name)+" · "+money((result as {total:bigint}).total),{parse_mode:"HTML"});return;
+ const qty=qtyRaw?( /^\\d{1,2}$/.test(qtyRaw)?Number(qtyRaw):0):1;
+ const validId=Number.isSafeInteger(Number(idRaw))&&Number(idRaw)>0;
+ const eligible=(seller:{min_level:number;min_reputation:number;required_path:string|null})=>
+  p.level>=seller.min_level&&p.reputation>=seller.min_reputation&&(!seller.required_path||p.social_path===seller.required_path);
+
+ if(sub==="buy"||sub==="sell"){
+  const id=Number(idRaw);
+  if(!validId||qty<1||qty>20){await ctx.reply("Usage : /market buy ID [quantité] ou /market sell ID [quantité]");return;}
+  const result=await withTx(async c=>{
+   const current=await c.query<{level:number;reputation:number;social_path:string;cash:string}>(
+    "SELECT level,reputation,social_path,cash::text FROM players WHERE id=$1 FOR UPDATE",[p.id]);
+   const user=current.rows[0];if(!user)return {kind:"player" as const};
+   const itemResult=await c.query<{
+    id:number;name:string;price:string;base_price:string;min_level:number;min_reputation:number;
+    underworld_only:boolean;stock:number;seller_id:string;seller_name:string;
+    seller_min_level:number;seller_min_reputation:number;required_path:string|null
+   }>(`SELECT i.id,i.name,i.price::text,i.base_price::text,i.min_level,i.min_reputation,i.underworld_only,i.stock,
+      s.id::text seller_id,s.name seller_name,s.min_level seller_min_level,s.min_reputation seller_min_reputation,s.required_path
+     FROM city_black_market_items i JOIN city_black_market_sellers s ON s.id=i.seller_id
+     WHERE i.id=$1 AND i.active=TRUE AND s.active=TRUE FOR UPDATE OF i,s`,[id]);
+   const item=itemResult.rows[0];if(!item)return {kind:"item" as const};
+   if(sub==="buy"){
+    if(user.level<item.min_level||user.reputation<item.min_reputation||(item.underworld_only&&user.social_path!=="underworld")||
+       user.level<item.seller_min_level||user.reputation<item.seller_min_reputation||(item.required_path&&user.social_path!==item.required_path))
+      return {kind:"access" as const,seller:item.seller_name,level:Math.max(item.min_level,item.seller_min_level),reputation:Math.max(item.min_reputation,item.seller_min_reputation),path:item.required_path??(item.underworld_only?"underworld":null)};
+    if(item.stock<qty)return {kind:"stock" as const,stock:item.stock};
+    const standingRow=await c.query<{reputation:number}>("SELECT reputation FROM city_black_market_standing WHERE player_id=$1 AND seller_id=$2 FOR UPDATE",[p.id,item.seller_id]);
+    const standing=standingRow.rows[0]?.reputation??0;
+    const unitPrice=calculateMarketPrice(BigInt(item.base_price),item.id,Date.now(),item.stock,standing);
+    const total=unitPrice*BigInt(qty);
+    if(BigInt(user.cash)<total)return {kind:"funds" as const,total,cash:BigInt(user.cash)};
+    await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[total.toString(),p.id]);
+    await c.query("UPDATE city_black_market_items SET stock=stock-$1,price=$2 WHERE id=$3",[qty,unitPrice.toString(),id]);
+    await c.query(`INSERT INTO city_black_market_inventory(player_id,item_id,quantity) VALUES($1,$2,$3)
+      ON CONFLICT(player_id,item_id) DO UPDATE SET quantity=city_black_market_inventory.quantity+EXCLUDED.quantity,updated_at=NOW()`,[p.id,id,qty]);
+    await c.query(`INSERT INTO city_black_market_standing(player_id,seller_id,reputation) VALUES($1,$2,1)
+      ON CONFLICT(player_id,seller_id) DO UPDATE SET reputation=city_black_market_standing.reputation+1,updated_at=NOW()`,[p.id,item.seller_id]);
+    await c.query("INSERT INTO city_black_market_trades(player_id,seller_id,item_id,operation,quantity,unit_price,total_amount) VALUES($1,$2,$3,'buy',$4,$5,$6)",[p.id,item.seller_id,id,qty,unitPrice.toString(),total.toString()]);
+    await c.query("INSERT INTO city_black_market_purchases(player_id,item_id,quantity,total_paid) VALUES($1,$2,$3,$4)",[p.id,id,qty,total.toString()]);
+    await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'black_market_purchase',$2)",[p.id,JSON.stringify({item_id:id,seller_id:item.seller_id,quantity:qty,unit_price:unitPrice.toString(),total:total.toString()})]);
+    return {kind:"bought" as const,name:item.name,seller:item.seller_name,unitPrice,total,qty,standing:standing+1};
+   }
+   const inventory=await c.query<{quantity:number}>("SELECT quantity FROM city_black_market_inventory WHERE player_id=$1 AND item_id=$2 FOR UPDATE",[p.id,id]);
+   if(!inventory.rows[0]||inventory.rows[0].quantity<qty)return {kind:"inventory" as const,owned:inventory.rows[0]?.quantity??0};
+   const standingRow=await c.query<{reputation:number}>("SELECT reputation FROM city_black_market_standing WHERE player_id=$1 AND seller_id=$2 FOR UPDATE",[p.id,item.seller_id]);
+   const standing=standingRow.rows[0]?.reputation??0;
+   const marketPrice=calculateMarketPrice(BigInt(item.base_price),item.id,Date.now(),item.stock,standing);
+   const unitPrice=calculateMarketResale(marketPrice);
+   const total=unitPrice*BigInt(qty);
+   await c.query("UPDATE city_black_market_inventory SET quantity=quantity-$1,updated_at=NOW() WHERE player_id=$2 AND item_id=$3",[qty,p.id,id]);
+   await c.query("UPDATE city_black_market_items SET stock=stock+$1,price=$2 WHERE id=$3",[qty,marketPrice.toString(),id]);
+   await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[total.toString(),p.id]);
+   await c.query(`INSERT INTO city_black_market_standing(player_id,seller_id,reputation) VALUES($1,$2,1)
+    ON CONFLICT(player_id,seller_id) DO UPDATE SET reputation=city_black_market_standing.reputation+1,updated_at=NOW()`,[p.id,item.seller_id]);
+   await c.query("INSERT INTO city_black_market_trades(player_id,seller_id,item_id,operation,quantity,unit_price,total_amount) VALUES($1,$2,$3,'sell',$4,$5,$6)",[p.id,item.seller_id,id,qty,unitPrice.toString(),total.toString()]);
+   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'black_market_sale',$2)",[p.id,JSON.stringify({item_id:id,seller_id:item.seller_id,quantity:qty,unit_price:unitPrice.toString(),total:total.toString()})]);
+   return {kind:"sold" as const,name:item.name,seller:item.seller_name,unitPrice,total,qty,standing:standing+1};
+  });
+  if(result.kind==="player")await ctx.reply("Compte citoyen introuvable.");
+  else if(result.kind==="item")await ctx.reply("Article ou vendeur introuvable.");
+  else if(result.kind==="access")await ctx.reply("Accès refusé chez "+esc(result.seller)+". Niveau requis : "+result.level+" · Réputation : "+result.reputation+(result.path?" · Parcours : "+result.path:"")+".");
+  else if(result.kind==="stock")await ctx.reply("Stock insuffisant. Il reste "+result.stock+" exemplaire(s).");
+  else if(result.kind==="funds")await ctx.reply("Espèces insuffisantes. Prix total : "+money(result.total)+" · Ton solde : "+money(result.cash)+".");
+  else if(result.kind==="inventory")await ctx.reply("Tu ne possèdes pas assez d'exemplaires. Quantité disponible : "+result.owned+".");
+  else if(result.kind==="bought")await ctx.reply("✓ <b>ACHAT CONFIRMÉ</b>\n"+esc(result.name)+" × "+result.qty+"\nVendeur : "+esc(result.seller)+"\nPrix unitaire : "+money(result.unitPrice)+"\nTotal : <b>"+money(result.total)+"</b>\nRéputation vendeur : "+result.standing,{parse_mode:"HTML"});
+  else await ctx.reply("✓ <b>REVENTE CONFIRMÉE</b>\n"+esc(result.name)+" × "+result.qty+"\nVendeur : "+esc(result.seller)+"\nPrix de reprise : "+money(result.unitPrice)+"\nCrédit reçu : <b>+"+money(result.total)+"</b>\nRéputation vendeur : "+result.standing,{parse_mode:"HTML"});
+  return;
  }
- const items=await pool.query<{id:number;name:string;category:string;description:string;price:string;min_level:number;min_reputation:number;underworld_only:boolean;stock:number}>("SELECT id,name,category,description,price::text,min_level,min_reputation,underworld_only,stock FROM city_black_market_items WHERE active=TRUE ORDER BY category,id");
- await ctx.reply("<b>🌑 MARCHÉ NOIR DE LÜRK CITY</b>\nLes articles et échanges sont entièrement fictifs et propres à l'univers du jeu.\n\n"+(items.rows.map(x=>"<b>#"+x.id+" · "+esc(x.name)+"</b> — "+money(x.price)+"\n"+esc(x.category)+" · Stock "+x.stock+"\n"+esc(x.description)+"\nAccès : niveau "+x.min_level+", réputation "+x.min_reputation+(x.underworld_only?", Underworld":"") ).join("\n\n")||"Aucun vendeur disponible.")+"\n\n/blackmarket buy ID [quantité]",{parse_mode:"HTML"});
+
+ const [sellers,items,inventory,history,standingRows]=await Promise.all([
+  pool.query<{id:string;name:string;description:string;district_slug:string;min_level:number;min_reputation:number;required_path:string|null;contact_name:string|null}>(
+   "SELECT s.id::text,s.name,s.description,s.district_slug,s.min_level,s.min_reputation,s.required_path,n.display_name contact_name FROM city_black_market_sellers s LEFT JOIN npc_characters n ON n.id=s.contact_npc_id WHERE s.active=TRUE ORDER BY s.min_level,s.id"),
+  pool.query<{id:number;name:string;category:string;description:string;base_price:string;min_level:number;min_reputation:number;underworld_only:boolean;stock:number;seller_id:string;seller_name:string;seller_min_level:number;seller_min_reputation:number;required_path:string|null}>(
+   "SELECT i.id,i.name,i.category,i.description,i.base_price::text,i.min_level,i.min_reputation,i.underworld_only,i.stock,s.id::text seller_id,s.name seller_name,s.min_level seller_min_level,s.min_reputation seller_min_reputation,s.required_path FROM city_black_market_items i JOIN city_black_market_sellers s ON s.id=i.seller_id WHERE i.active=TRUE AND s.active=TRUE ORDER BY s.id,i.category,i.id"),
+  pool.query<{id:number;name:string;quantity:number;seller_name:string}>(
+   "SELECT i.id,i.name,v.quantity,s.name seller_name FROM city_black_market_inventory v JOIN city_black_market_items i ON i.id=v.item_id JOIN city_black_market_sellers s ON s.id=i.seller_id WHERE v.player_id=$1 AND v.quantity>0 ORDER BY i.name",[p.id]),
+  pool.query<{name:string;operation:string;quantity:number;unit_price:string;total_amount:string;created_at:Date}>(
+   "SELECT i.name,t.operation,t.quantity,t.unit_price::text,t.total_amount::text,t.created_at FROM city_black_market_trades t JOIN city_black_market_items i ON i.id=t.item_id WHERE t.player_id=$1 ORDER BY t.created_at DESC LIMIT 5",[p.id]),
+  pool.query<{seller_id:string;reputation:number}>("SELECT seller_id::text,reputation FROM city_black_market_standing WHERE player_id=$1",[p.id])
+ ]);
+ const standingMap=new Map(standingRows.rows.map(x=>[x.seller_id,x.reputation]));
+ if(sub==="sellers"){
+  const lines=sellers.rows.map(s=>{const ok=eligible(s);return (ok?"🟢":"🔒")+" <b>"+esc(s.name)+"</b> · "+esc(s.district_slug)+"\n"+esc(s.description)+"\nContact : "+esc(s.contact_name??"Inconnu")+"\nAccès : niveau "+s.min_level+", réputation "+s.min_reputation+(s.required_path?" · parcours "+s.required_path:"")+"\nTa réputation : "+(standingMap.get(s.id)??0);});
+  await ctx.reply("<b>🕶️ LES VENDEURS</b>\n\n"+(lines.join("\n\n")||"Aucun vendeur actif."),{parse_mode:"HTML"});return;
+ }
+ const now=Date.now();
+ const itemLines=items.rows.map(x=>{
+  const sellerOk=p.level>=x.seller_min_level&&p.reputation>=x.seller_min_reputation&&(!x.required_path||p.social_path===x.required_path);
+  const itemOk=p.level>=x.min_level&&p.reputation>=x.min_reputation&&(!x.underworld_only||p.social_path==="underworld");
+  const standing=standingMap.get(x.seller_id)??0;
+  const price=calculateMarketPrice(BigInt(x.base_price),x.id,now,x.stock,standing);
+  return (sellerOk&&itemOk?"🟢":"🔒")+" <b>#"+x.id+" · "+esc(x.name)+"</b> — "+money(price)+"\n"+esc(x.seller_name)+" · "+esc(x.category)+" · Stock "+x.stock+"\n"+esc(x.description)+"\nAccès : niveau "+Math.max(x.min_level,x.seller_min_level)+", réputation "+Math.max(x.min_reputation,x.seller_min_reputation)+(x.required_path?" · "+x.required_path:x.underworld_only?" · Underworld":"")+" · Ta réputation vendeur : "+standing+" (remise "+marketDiscountLabel(standing)+")";
+ });
+ const inventoryLines=inventory.rows.map(x=>"#"+x.id+" · "+esc(x.name)+" × "+x.quantity+" · "+esc(x.seller_name));
+ const historyLines=history.rows.map(x=>(x.operation==="buy"?"Achat":"Revente")+" · "+esc(x.name)+" × "+x.quantity+" · "+money(x.total_amount)+" · "+new Date(x.created_at).toLocaleString("fr-FR"));
+ await ctx.reply("<b>🌑 MARCHÉ NOIR DE LÜRK CITY</b>\n<i>Marché fictif du jeu : les prix varient toutes les 4 heures selon la demande et les stocks.</i>\n\n"+(itemLines.join("\n\n")||"Aucun article disponible.")+"\n\n<b>🎒 TON INVENTAIRE</b>\n"+(inventoryLines.join("\n")||"Ton inventaire est vide.")+"\n\n<b>🧾 TES DERNIÈRES TRANSACTIONS</b>\n"+(historyLines.join("\n")||"Aucune transaction.")+"\n\n/market sellers — voir les vendeurs\n/market buy ID [quantité] — acheter\n/market sell ID [quantité] — revendre",{parse_mode:"HTML"});
 }
 
 export async function cityMissionsCommand(ctx:Context){
