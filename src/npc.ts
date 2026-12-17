@@ -92,7 +92,8 @@ export async function maybeNpcIntervention(ctx:Context,trigger:string){
   const player=await getPlayer(ctx);
   if(!player)return;
   const hour=new Date().getUTCHours();
-  if((Number(player.id)+hour+trigger.length)%4!==0)return;
+  const recentContact=await pool.query("SELECT 1 FROM npc_interactions WHERE player_id=$1 AND created_at>NOW()-INTERVAL '2 hours' LIMIT 1",[player.id]);
+  if(recentContact.rowCount)return;
   const q=await pool.query<Npc>(
    `SELECT n.id,n.display_name,n.role,COALESCE(s.current_district_slug,n.district_slug) AS district_slug,n.temperament,n.biography,n.public_goal,n.secret,n.active_hours,n.activity_days,n.influence,n.category,n.rare,n.spawn_rule,n.alias
     FROM npc_characters n LEFT JOIN npc_routine_states s ON s.npc_id=n.id
