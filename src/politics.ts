@@ -104,7 +104,7 @@ export async function electionsCommand(ctx:Context){
  }
  if(op==="candidate"){
   const electionId=Number(kind);
-  const platform=[idRaw,extra,...args(ctx).slice(3)].filter(Boolean).join(" ").slice(0,500)||"Programme à présenter";
+  const platform=args(ctx).slice(2).join(" ").trim().slice(0,500)||"Programme à présenter";
   if(!Number.isSafeInteger(electionId)||electionId<1){await ctx.reply("Usage : /elections candidate ID_ELECTION ton programme");return;}
   const r=await pool.query(`INSERT INTO city_election_candidates(election_id,player_id,platform)
     SELECT e.id,$2,$3 FROM city_elections e WHERE e.id=$1 AND e.status='registration' AND e.registration_ends_at>NOW()
