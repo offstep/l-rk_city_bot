@@ -76,9 +76,9 @@ async function advanceElections(){
     if(officeType==="prime_minister")await c.query("UPDATE city_government_offices SET active=FALSE WHERE active AND office_type='prime_minister' AND world_class=$1",[e.world_class]);
     if(officeType==="legislative")await c.query("UPDATE city_government_offices SET active=FALSE WHERE active AND office_type='legislative'");
     for(let i=0;i<winners.length;i++){
-     await c.query(`INSERT INTO city_government_offices(office_type,district_id,seat_number,player_id,election_id,term_ends_at)
-      VALUES($1,$2,$3,$4,$5,NOW()+INTERVAL '90 days') ON CONFLICT DO NOTHING`,
-      [officeType,e.district_id,officeType==="legislative"?i+1:null,winners[i]!.player_id,e.id]);
+     await c.query(`INSERT INTO city_government_offices(office_type,district_id,world_class,seat_number,player_id,election_id,term_ends_at)
+      VALUES($1,$2,$3,$4,$5,$6,NOW()+INTERVAL '90 days') ON CONFLICT DO NOTHING`,
+      [officeType,e.district_id,e.world_class,officeType==="legislative"?i+1:null,winners[i]!.player_id,e.id]);
     }
    }
    await c.query("UPDATE city_elections SET status='completed',completed_at=NOW() WHERE id=$1",[e.id]);
@@ -120,7 +120,10 @@ export async function electionsCommand(ctx:Context){
    await c.query("BEGIN");
    if(kind==="district_chief"||kind==="mayor"){
     const d=await c.query<{id:string;name:string}>(`SELECT id::text,name FROM districts ORDER BY name`);
-    for(const district of d.rows)await c.query(`INSERT INTO city_elections(office_type,district_id) VALUES('district_chief',$1) ON CONFLICT DO NOTHING`,[district.id]);
+    for(const district of d.rows)await c.query(`INSERT INTO city_elections(office_type,district_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[kind,district.id]);
+   }else if(kind==="prime_minister"){
+    const worlds=await c.query<{world_class:string}>(`SELECT DISTINCT world_class FROM districts ORDER BY world_class`);
+    for(const w of worlds.rows)await c.query(`INSERT INTO city_elections(office_type,world_class) VALUES('prime_minister',$1) ON CONFLICT DO NOTHING`,[w.world_class]);
    }else await c.query("INSERT INTO city_elections(office_type) VALUES($1) ON CONFLICT DO NOTHING",[kind]);
    await c.query("COMMIT");
   }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
@@ -173,8 +176,8 @@ export async function governmentCommand(ctx:Context){
   const content=rest.join(" ").trim().slice(0,800);
   if(content.length<8){await ctx.reply("Ajoute un texte d'au moins 8 caractères.");return;}
   const required=op==="decree"?"president":op==="law"?"legislative":op==="program"?"prime_minister":"mayor";
-  const r=await pool.query<{id:string;office_type:string;district_id:string|null}>(`SELECT id::text,office_type,district_id::text FROM city_government_offices WHERE player_id=$1 AND active AND term_ends_at>NOW() AND office_type=$2 ORDER BY term_started_at DESC LIMIT 1`,[p.id,required]);
-  const office=r.rows[0];if(!office){await ctx.reply("Tu ne disposes pas de la fonction nécessaire pour cette action.");return;}
+  const r=await pool.query<{id:string;office_type:string;district_id:string|null;world_class:string|null}>(`SELECT id::text,office_type,district_id::text,world_class FROM city_government_offices WHERE player_id=$1 AND active AND term_ends_at>NOW() AND office_type=$2 ORDER BY term_started_at DESC LIMIT 1`,[p.id,required]);
+  const office=r.rows[0];if(!office||(required==="prime_minister"&&office.world_class!==p.world_class)){await ctx.reply("Tu ne disposes pas de la fonction nécessaire pour cette action dans cet univers.");return;}
   if(required==="mayor"&&office.district_id!==p.district_id){await ctx.reply("Tu dois être présent dans ton district pour déposer un plan local.");return;}
   const action=required==="president"?"presidential_decree":required==="legislative"?"legislative_bill":required==="prime_minister"?"government_program":"district_plan";
   await pool.query("INSERT INTO city_government_actions(office_id,player_id,action_type,content) VALUES($1,$2,$3,$4)",[office.id,p.id,action,content]);
@@ -189,5 +192,6 @@ export async function governmentCommand(ctx:Context){
 // Called once for each incoming Telegram update. The hourly guard keeps the world tick idempotent.
 export async function runPoliticsTick(){
  await tickDemography();
- await tickCityMetrics();\n await advanceElections();
+ await tickCityMetrics();
+ await advanceElections();
 }
