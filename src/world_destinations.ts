@@ -43,7 +43,9 @@ export async function travelCommand(ctx:Context){
  if(!slug){await ctx.reply("Usage : /travel cocody\nDistricts : "+curated.join(" · "));return;}
  const d=await pool.query<{id:string;name:string;slug:string}>("SELECT id,name,slug FROM districts WHERE slug=$1 AND slug=ANY($2::text[]) LIMIT 1",[slug,curated]);
  if(!d.rows[0]){await ctx.reply("District introuvable. Consulte /city pour la carte.");return;}
- if(!player.home_world_id){await ctx.reply("Choisis d’abord ton monde avec /start.");return;}\n if(player.home_world_id!==d.rows[0].id){await ctx.reply("🔒 Ton monde est verrouillé. Tu ne peux pas voyager volontairement vers un autre monde.");return;}\n if(player.district_id===d.rows[0].id){await ctx.reply("Tu es déjà dans ce district.");return;}
+ if(!player.home_world_id){await ctx.reply("Choisis d’abord ton monde avec /start.");return;}
+ if(player.home_world_id!==d.rows[0].id){await ctx.reply("🔒 Ton monde est verrouillé. Tu ne peux pas voyager volontairement vers un autre monde.");return;}
+ if(player.district_id===d.rows[0].id){await ctx.reply("Tu es déjà dans ce district.");return;}
  if(BigInt(player.cash)<50n){await ctx.reply("Il te faut 50 ₡ pour te déplacer.");return;}
  await pool.query("UPDATE players SET cash=cash-50,district_id=$1 WHERE id=$2",[d.rows[0].id,player.id]);
  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'travel',$2::jsonb)",[player.id,JSON.stringify({district:d.rows[0].name,cost:50})]);
