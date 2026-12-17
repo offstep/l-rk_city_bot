@@ -4,11 +4,12 @@ import { buildNpcReply, relationshipDelta, type DialogueChoice } from "./npc_soc
 
 type Mode = "talk" | "recruit" | "negotiate";
 type Choice = DialogueChoice | "leave";
+type EncounterContext = { local?:boolean; witnessesPresent?:boolean; guardsPresent?:boolean; nearbyNpcCount?:number; riskScore?:number; event?:{title:string;type:string;severity:number}|null; sceneType?:string; setting?:string };
 type DialogueRow = {
- id:string; player_id:string; npc_id:string; encounter_text:string; status:string;
+ id:string; player_id:string; npc_id:string; encounter_text:string; encounter_context:EncounterContext; status:string;
  action:string|null; outcome:string|null; display_name:string; role:string; temperament:string;
  category:string; influence:number; level:number; reputation:number; charisma:number;
- intelligence:number; negotiation:number; leadership:number; street_smarts:number;
+ intelligence:number; negotiation:number; leadership:number; street_smarts:number; perception:number; discipline:number; wanted_level:number;
  world_class:string|null; district_name:string|null;
  trust:number; respect:number; affinity:number; fear:number; familiarity:number;
  strength:number; agility:number; accuracy:number;
@@ -21,17 +22,21 @@ const modes:Record<Mode,string>={talk:"discussion",recruit:"recrutement",negotia
 const labels:Record<DialogueChoice,string>={
  ask:"En savoir plus",share:"Parler de mes intentions",offer:"Proposer un service",
  challenge:"Poser une question directe",help:"Coopérer / apporter une preuve",
- business:"Parler affaires",prove:"Faire mes preuves",draw_weapon:"Dégainer une réplique d’arme",deescalate:"Désamorcer la tension"
+ business:"Parler affaires",prove:"Faire mes preuves",observe:"Observer les alentours",ask_witness:"Interroger un témoin",call_security:"Appeler la sécurité",draw_weapon:"Dégainer une réplique d’arme",deescalate:"Désamorcer la tension"
 };
 
 function optionsFor(e:DialogueRow,turn:number):{id:Choice;label:string}[]{
  const options:{id:Choice;label:string}[]=[];
  const dembe=/dembe/i.test(e.display_name);
  const dangerous=e.category==="underworld"||dembe||/violent|agressif|hostile/i.test(e.temperament);
+ const scene=e.encounter_context??{};
+ if(scene.local) options.push({id:"observe",label:"👁️ Observer les alentours"});
+ if(scene.witnessesPresent) options.push({id:"ask_witness",label:"🗣️ Interroger un témoin"});
+ if(scene.guardsPresent) options.push({id:"call_security",label:"🚨 Appeler la sécurité"});
  if(turn===0) options.push({id:"ask",label:"❓ En savoir plus"});
  if(e.action==="recruit"||turn>=1) options.push({id:"prove",label:"⭐ Faire mes preuves"});
  if(dangerous){
-  options.push({id:"draw_weapon",label:"🔫 Dégainer une arme"});
+  if(scene.local) options.push({id:"draw_weapon",label:"🔫 Dégainer une réplique"});
   options.push({id:"deescalate",label:"🖐️ Désamorcer la tension"});
   if(e.category==="underworld") options.push({id:"offer",label:"🤝 Proposer un service"});
  }else{
@@ -40,7 +45,7 @@ function optionsFor(e:DialogueRow,turn:number):{id:Choice;label:string}[]{
   if(e.category==="authority"||/méfiant|hostile|strict/i.test(e.temperament)) options.push({id:"help",label:"🧾 Coopérer / apporter une preuve"});
   if(e.influence>=45||e.reputation>=25) options.push({id:"challenge",label:"♟️ Poser une question directe"});
  }
- const unique=options.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).slice(0,4);
+ const unique=options.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).slice(0,5);
  return [...unique,{id:"leave",label:"🚶 Mettre fin à la conversation"}];
 }
 function keyboard(e:DialogueRow,turn:number){
@@ -52,9 +57,9 @@ async function load(ctx:Context,id:string):Promise<LoadedDialogue|null>{
  if(!ctx.from)return null;
  const q=await pool.query<DialogueRow>(
   `SELECT c.id,c.player_id,c.npc_id,c.encounter_text,c.status,c.action,c.outcome,
-   n.display_name,n.role,n.temperament,n.category,n.influence,
+   n.display_name,n.role,n.temperament,n.category,n.influence,c.encounter_context,
    p.level,p.reputation,p.charisma,p.intelligence,p.negotiation,p.leadership,p.street_smarts,
-   p.strength,p.agility,p.accuracy,
+   p.strength,p.agility,p.accuracy,p.perception,p.discipline,p.wanted_level,
    p.world_class,d.name AS district_name,
    COALESCE(r.trust,0)::int AS trust,COALESCE(r.respect,0)::int AS respect,
    COALESCE(r.affinity,0)::int AS affinity,COALESCE(r.fear,0)::int AS fear,
