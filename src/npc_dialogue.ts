@@ -198,8 +198,8 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
  try{
   await client.query("BEGIN");
   await client.query(
-   "UPDATE npc_conversations SET outcome=COALESCE(outcome,'') || $2 WHERE id=$1 AND status='open'",
-   [id,transcript]);
+   "UPDATE npc_conversations SET outcome=COALESCE(outcome,'') || $2,status=CASE WHEN $3 THEN 'closed' ELSE status END,closed_at=CASE WHEN $3 THEN NOW() ELSE closed_at END WHERE id=$1 AND status='open'",
+   [id,transcript,closeAfterIncident]);
   await client.query(
    `INSERT INTO npc_player_relationships(player_id,npc_id,trust,respect,affinity,fear,familiarity,interaction_count,last_interaction_at)
     VALUES($1,$2,$3,$4,$5,$6,1,1,NOW())
@@ -234,5 +234,5 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   nextRespect>=35?"respect":null,nextAffinity>=35?"proximité":null,nextFear>=25?"tension":null].filter(Boolean).join(" · ");
  await ctx.editMessageText(
   `🤖 <b>${esc(e.display_name.toUpperCase())}</b>\n\n<b>Toi :</b> ${esc(labels[choice])}\n<b>${esc(e.display_name)} :</b> ${esc(reply)}\n\n<i>Échange ${nextTurn} · ${esc(relation)}</i>\n\n<b>Comment poursuis-tu ?</b>`,
-  {parse_mode:"HTML",reply_markup:keyboard(e,nextTurn)});
+  {parse_mode:"HTML",...(closeAfterIncident?{}:{reply_markup:keyboard(e,nextTurn)})});
 }
