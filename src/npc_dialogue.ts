@@ -1,6 +1,6 @@
 import type { Context } from "telegraf";
 import { pool } from "./db.js";
-import { buildNpcReply, relationshipDelta, type DialogueChoice, type RelationshipDelta } from "./npc_social_logic.js";
+import { buildNpcReply, relationshipDelta, type DialogueChoice } from "./npc_social_logic.js";
 
 type Mode = "talk" | "recruit" | "negotiate";
 type Choice = DialogueChoice | "leave";
@@ -74,12 +74,6 @@ function relationshipLine(e:LoadedDialogue){
  if(e.fear>=25)parts.push("une tension palpable");
  return parts.length?parts.join(" · "):"relation encore à construire";
 }
-function memoryLine(e:LoadedDialogue){
- const memory=e.memories[0];
- if(!memory)return "";
- return `\n\n<i>Il n'a pas oublié : « ${esc(memory.summary)} »</i>`;
-}
-
 export async function npcDialogueStart(ctx:Context,mode:Mode,id:string){
  const e=await load(ctx,id);
  if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
@@ -105,7 +99,7 @@ export async function npcDialogueStart(ctx:Context,mode:Mode,id:string){
   {parse_mode:"HTML",reply_markup:keyboard(e,0)});
 }
 
-function memoryFor(choice:DialogueChoice,mode:Mode,npcName:string,world:string|null,district:string|null){
+function memoryFor(choice:DialogueChoice,mode:Mode,world:string|null,district:string|null){
  const place=[district,world].filter(Boolean).join(" · ");
  const action=labels[choice].toLowerCase();
  const summary=`tu as choisi de ${action} pendant une ${modes[mode]}${place?` à ${place}`:""}`;
@@ -140,7 +134,7 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
   memories:e.memories.map(x=>x.summary)
  });
  const transcript=`\nJoueur : ${labels[choice]}\n${e.display_name} : ${reply}`;
- const memory=memoryFor(choice,mode,e.display_name,e.world_class,e.district_name);
+ const memory=memoryFor(choice,mode,e.world_class,e.district_name);
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
