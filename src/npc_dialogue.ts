@@ -250,6 +250,6 @@ export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
  const relation=[nextTrust>=35?"confiance":nextTrust<=-10?"méfiance":"relation en construction",
   nextRespect>=35?"respect":null,nextAffinity>=35?"proximité":null,nextFear>=25?"tension":null].filter(Boolean).join(" · ");
  await ctx.editMessageText(
-  `🤖 <b>${esc(e.display_name.toUpperCase())}</b>\n\n<b>Toi :</b> ${esc(labels[choice])}\n<b>${esc(e.display_name)} :</b> ${esc(reply)}\n\n<i>Échange ${nextTurn} · ${esc(relation)}</i>\n\n<b>Comment poursuis-tu ?</b>`,
+  `🤖 <b>${esc(e.display_name.toUpperCase())}</b>\n\n<b>Toi :</b> ${esc(labels[choice])}\n<b>${esc(e.display_name)} :</b> ${esc(reply)}\n\n<i>Échange ${nextTurn} · ${esc(relation)}</i>\n\n${closeAfterIncident?"<b>La rencontre est interrompue : la sécurité intervient et le dossier peut être signalé.</b>":"<b>Comment poursuis-tu ?</b>"}`,
   {parse_mode:"HTML",...(closeAfterIncident?{}:{reply_markup:keyboard(e,nextTurn)})});
 }
