@@ -146,7 +146,8 @@ async function professionWork(ctx:Context){
  const prof=q.rows[0];if(!prof){await ctx.reply("Choisis d'abord ton métier avec /profession.");return;}
  const role=roles[prof.profession];
  if(prof.last_task_at&&Date.now()-new Date(prof.last_task_at).getTime()<30*60*1000){const left=Math.ceil((30*60*1000-(Date.now()-new Date(prof.last_task_at).getTime()))/60000);await ctx.reply("⏳ Prochaine mission dans "+left+" min.");return;}
- const missionList=missions[prof.profession];const mission=missionList[Math.floor(Math.random()*missionList.length)]!;\n const reward=role.pay+(prof.professional_level-1)*65;const xp=role.xp;
+ const missionList=missions[prof.profession];const mission=missionList[Math.floor(Math.random()*missionList.length)]!;
+ const reward=role.pay+(prof.professional_level-1)*65;const xp=role.xp;
  const c=await pool.connect();
  try{
   await c.query("BEGIN");
@@ -157,7 +158,7 @@ async function professionWork(ctx:Context){
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'profession_work',$2::jsonb)",[p.id,JSON.stringify({profession:prof.profession,mission:mission.title,objective:mission.objective,reward,xp})]);
   await c.query("COMMIT");
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
- await ctx.reply("<b>✅ MISSION TERMINÉE</b>\n"+role.task+"\n💰 +"+reward.toLocaleString("fr-FR")+" ₡\n⭐ +"+xp+" XP métier · +10 XP citoyen · +1 réputation",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("📊 Mon métier","quick:profession")],[Markup.button.callback("🏙️ Menu","quick:menu")]])});
+ await ctx.reply("<b>✅ MISSION TERMINÉE</b>\n"<b>"+mission.title+"</b>\\n"+mission.objective+"\n💰 +"+reward.toLocaleString("fr-FR")+" ₡\n⭐ +"+xp+" XP métier · +10 XP citoyen · +1 réputation",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("📊 Mon métier","quick:profession")],[Markup.button.callback("🏙️ Menu","quick:menu")]])});
 }
 async function lawyerCases(ctx:Context){
  const p=await getPlayer(ctx);if(!p)return;
