@@ -4,9 +4,21 @@ const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,
 const money=(n:string|number|bigint)=>Number(n).toLocaleString("fr-FR")+" ₡";
 const args=(ctx:Context)=>((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/).slice(1);
 async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.query<{id:string;cash:string}>("SELECT id,cash::text FROM players WHERE telegram_id=$1",[ctx.from.id]);return r.rows[0]??null;}
-export async function businessManageCommand(ctx:Context){
+export async function businessManageCommand(ctx:Context,override?:{op:string;args:string[]}){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const [op,...a]=args(ctx);
+ const [op,...a]=override?[override.op,...override.args]:args(ctx);
+ if(op==="dashboard"){
+  const companies=await pool.query<{id:string;name:string;sector:string;treasury:string;employee_count:number;reputation:number}>("SELECT id,name,sector,treasury::text,employee_count,reputation FROM city_businesses WHERE owner_player_id=$1 ORDER BY id",[p.id]);
+  if(!companies.rows.length){await ctx.reply("<b>🏢 ESPACE ENTREPRENEUR</b>\nTu ne possèdes pas encore d'entreprise.\n\nConditions : niveau 10 et réputation 50.\nCommande : <code>/business create Nom | Secteur | Description</code>",{parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"➕ Préparer une création",callback_data:"biz:create"}]]}});return;}
+  const lines=companies.rows.map(x=>"<b>#"+x.id+" · "+esc(x.name)+"</b>\n"+esc(x.sector)+" · Réputation "+x.reputation+"/100\nTrésorerie : "+money(x.treasury)+" · Équipe : "+x.employee_count);
+  const buttons=companies.rows.flatMap(x=>[
+   [{text:"👥 Équipe · "+x.name.slice(0,18),callback_data:"biz:staff:"+x.id},{text:"💶 Paie",callback_data:"biz:payroll:"+x.id}],
+   [{text:"📈 +1 000 ₡",callback_data:"biz:invest:"+x.id+":1000"},{text:"📈 +5 000 ₡",callback_data:"biz:invest:"+x.id+":5000"}],
+   [{text:"📢 Offre d'emploi",callback_data:"biz:opening:"+x.id},{text:"🚀 Projet",callback_data:"biz:project:"+x.id}],
+   [{text:"🤝 Partenariat",callback_data:"biz:partner:"+x.id},{text:"➕ Recruter",callback_data:"biz:hire:"+x.id}]
+  ]);
+  await ctx.reply("<b>🏢 CENTRE DE GESTION DES ENTREPRISES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Choisis une action rapide. Les opérations avec paramètres te donnent une commande préremplie.</i>",{parse_mode:"HTML",reply_markup:{inline_keyboard:[...buttons,[{text:"➕ Créer une entreprise",callback_data:"biz:create"}],[{text:"🏙️ Menu principal",callback_data:"quick:menu"}]]}});return;
+ }
  if(op==="payroll"){
   const id=Number(a[0]);if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /biz payroll ID");return;}
   const c=await pool.connect();try{await c.query("BEGIN");
@@ -102,4 +114,22 @@ export async function businessManageCommand(ctx:Context){
   await ctx.reply("🤝 Proposition de partenariat #"+r.rows[0]?.id+" envoyée. L'autre propriétaire doit l'accepter.");return;
  }
  await ctx.reply("<b>SIMULATION D'ENTREPRISE</b>\n/biz opening ID | Poste | Salaire | Places | Niveau | Réputation | Services\n/biz payroll ID\n/biz staff ID\n/biz promote ID_SALARIE\n/biz invest ID montant\n/biz hire ID Nom_du_salarié Poste Salaire\n/biz project ID Titre Description Capital_requis\n/biz partner ID_TON_ENTREPRISE ID_PARTENAIRE Conditions",{parse_mode:"HTML"});
+}
+
+export async function businessQuickMenu(ctx:Context){return businessManageCommand(ctx,{op:"dashboard",args:[]});}
+export async function businessQuickAction(ctx:Context,op:string,id?:string,amount?:string){
+ await ctx.answerCbQuery();
+ if(op==="create"){
+  await ctx.reply("<b>➕ CRÉER TON ENTREPRISE</b>\nConditions : niveau 10 et réputation 50.\n\nEnvoie : <code>/business create Nom | Secteur | Description</code>\nExemple : <code>/business create Nova Labs | Technologie | Solutions numériques</code>",{parse_mode:"HTML"});return;
+ }
+ if(!id||!/^\\d+$/.test(id)){await ctx.reply("Entreprise introuvable.");return;}
+ if(op==="staff"||op==="payroll")return businessManageCommand(ctx,{op,args:[id]});
+ if(op==="invest"&&amount)return businessManageCommand(ctx,{op,args:[id,amount]});
+ const usage:Record<string,string>={
+  opening:"/biz opening "+id+" | Poste | Salaire_mensuel | Places | Niveau_min | Réputation_min | Services_min",
+  hire:"/biz hire "+id+" Nom_du_salarié Poste Salaire_mensuel",
+  project:"/biz project "+id+" Titre Description Capital_requis",
+  partner:"/biz partner "+id+" ID_PARTENAIRE Conditions_du_partenariat"
+ };
+ await ctx.reply("<b>⚙️ ACTION ENTREPRISE</b>\nComplète cette commande avec les informations demandées :\n<code>"+(usage[op]??"/biz "+op+" "+id)+"</code>",{parse_mode:"HTML"});
 }
