@@ -9,25 +9,57 @@ async function player(ctx:Context){if(!ctx.from)return null;const r=await pool.q
 
 export async function sendCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start avant d'effectuer un transfert.");return;}
- const [target,raw,...memoParts]=args(ctx);const amount=raw&&/^\d{1,15}$/.test(raw)?BigInt(raw):0n;
+ const [target,modeOrAmount,amountOrAsset,quantityOrSource]=args(ctx);
  const username=(target??"").replace(/^@/,"").trim();
- if(!username||amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER)){await ctx.reply("Utilisation : /transfer @pseudo montant [motif]");return;}
- const memo=memoParts.join(" ").slice(0,180);
+ if(!username){await ctx.reply("Utilisation : /transfer @pseudo montant [cash|bank]\nOu crypto : /transfer @pseudo crypto BTC quantité");return;}
+ const cryptoMode=(modeOrAmount??"").toLowerCase()==="crypto";
+ const amount=cryptoMode?0n:(modeOrAmount&&/^\\d{1,15}$/.test(modeOrAmount)?BigInt(modeOrAmount):0n);
+ const source=(quantityOrSource??"bank").toLowerCase();
+ if(!cryptoMode&&(amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER)||!["cash","bank"].includes(source))){
+  await ctx.reply("Utilisation : /transfer @pseudo montant cash\n/transfer @pseudo montant bank\nExemple crypto : /transfer @pseudo crypto BTC 2");return;
+ }
+ if(cryptoMode){
+  const symbol=(amountOrAsset??"").toUpperCase();
+  const quantityRaw=quantityOrSource;
+  const quantity=quantityRaw&&/^\\d{1,18}$/.test(quantityRaw)?BigInt(quantityRaw):0n;
+  if(!/^[A-Z0-9]{2,12}$/.test(symbol)||quantity<=0n){await ctx.reply("Utilisation : /transfer @pseudo crypto BTC quantité (quantité entière).");return;}
+  const c=await pool.connect();try{
+   await c.query("BEGIN");
+   const locked=await c.query<{id:string;display_name:string;username:string|null}>( "SELECT id,display_name,username FROM players WHERE id=$1 OR LOWER(username)=LOWER($2) ORDER BY id FOR UPDATE",[p.id,username]);
+   const sender=locked.rows.find(x=>x.id===p.id);
+   const recipient=locked.rows.find(x=>x.id!==p.id&&x.username?.toLowerCase()===username.toLowerCase());
+   if(!recipient){await c.query("ROLLBACK");await ctx.reply("Destinataire introuvable. Il doit avoir lancé /start et posséder un pseudo Telegram.");return;}
+   if(!sender){await c.query("ROLLBACK");await ctx.reply("Compte expéditeur introuvable.");return;}
+   const asset=await c.query<{symbol:string;name:string}>( "SELECT symbol,name FROM crypto_assets WHERE symbol=$1",[symbol]);
+   if(!asset.rows[0]){await c.query("ROLLBACK");await ctx.reply("Crypto inconnue. Vérifie le symbole dans le marché crypto.");return;}
+   const holding=await c.query<{quantity:string}>( "SELECT quantity::text FROM player_crypto_holdings WHERE player_id=$1 AND asset_symbol=$2 FOR UPDATE",[p.id,symbol]);
+   if(!holding.rows[0]||BigInt(holding.rows[0].quantity)<quantity){await c.query("ROLLBACK");await ctx.reply("Solde crypto insuffisant. Aucun actif n'a été débité.");return;}
+   await c.query("UPDATE player_crypto_holdings SET quantity=quantity-$1 WHERE player_id=$2 AND asset_symbol=$3",[quantity.toString(),p.id,symbol]);
+   await c.query("INSERT INTO player_crypto_holdings(player_id,asset_symbol,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,asset_symbol) DO UPDATE SET quantity=player_crypto_holdings.quantity+EXCLUDED.quantity",[recipient.id,symbol,quantity.toString()]);
+   await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'crypto_transfer',$4)",[p.id,recipient.id,quantity.toString(),symbol]);
+   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'crypto_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,symbol,quantity:quantity.toString()})]);
+   await c.query("COMMIT");
+   await ctx.reply("<b>✓ TRANSFERT CRYPTO EFFECTUÉ</b>\\nDestinataire : "+esc(recipient.display_name)+"\\nActif : <b>"+esc(symbol)+"</b>\\nQuantité : <b>"+quantity.toString()+"</b>",{parse_mode:"HTML"});
+  }catch(e){await c.query("ROLLBACK");console.error("[money] crypto transfer failed",e);await ctx.reply("Le transfert crypto n'a pas abouti. Aucun débit n'a été conservé.");}finally{c.release();}
+  return;
+ }
  const c=await pool.connect();try{
   await c.query("BEGIN");
-  const locked=await c.query<{id:string;display_name:string;bank_balance:string;username:string|null}>("SELECT id,display_name,bank_balance::text,username FROM players WHERE id=$1 OR LOWER(username)=LOWER($2) ORDER BY id FOR UPDATE",[p.id,username]);
+  const locked=await c.query<{id:string;display_name:string;cash:string;bank_balance:string;username:string|null}>("SELECT id,display_name,cash::text,bank_balance::text,username FROM players WHERE id=$1 OR LOWER(username)=LOWER($2) ORDER BY id FOR UPDATE",[p.id,username]);
   const sender=locked.rows.find(x=>x.id===p.id);
   const recipient=locked.rows.find(x=>x.id!==p.id&&x.username?.toLowerCase()===username.toLowerCase());
   if(!recipient){await c.query("ROLLBACK");await ctx.reply("Destinataire introuvable. Il doit avoir lancé /start et posséder un pseudo Telegram.");return;}
-  if(!sender||BigInt(sender.bank_balance)<amount){await c.query("ROLLBACK");await ctx.reply("Solde bancaire insuffisant. Consulte /bank pour voir ton compte.");return;}
-  await c.query("UPDATE players SET bank_balance=bank_balance-$1 WHERE id=$2",[amount.toString(),p.id]);
-  await c.query("UPDATE players SET bank_balance=bank_balance+$1 WHERE id=$2",[amount.toString(),recipient.id]);
-  await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,'bank_transfer',$4)",[p.id,recipient.id,amount.toString(),memo||"Virement entre citoyens"]);
-  await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'bank_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,amount:amount.toString()})]);
-  await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'money_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,amount:amount.toString()})]);
+  const balance=sender?(source==="cash"?BigInt(sender.cash):BigInt(sender.bank_balance)):0n;
+  if(!sender||balance<amount){await c.query("ROLLBACK");await ctx.reply(source==="cash"?"Solde en espèces insuffisant. Aucun débit n'a été conservé.":"Solde bancaire insuffisant. Aucun débit n'a été conservé.");return;}
+  const column=source==="cash"?"cash":"bank_balance";
+  await c.query("UPDATE players SET "+column+"="+column+"-$1 WHERE id=$2",[amount.toString(),p.id]);
+  await c.query("UPDATE players SET "+column+"="+column+"+$1 WHERE id=$2",[amount.toString(),recipient.id]);
+  await c.query("INSERT INTO city_transactions(sender_player_id,recipient_player_id,amount,transaction_type,memo) VALUES($1,$2,$3,$4,$5)",[p.id,recipient.id,amount.toString(),source==="cash"?"cash_transfer":"bank_transfer",source==="cash"?"Transfert espèces":"Virement bancaire"]);
+  await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'money_transfer',$2)",[p.id,JSON.stringify({recipient_id:recipient.id,amount:amount.toString(),source})]);
   await c.query("COMMIT");
-  await ctx.reply("<b>✓ VIREMENT EFFECTUÉ</b>\nDestinataire : "+esc(recipient.display_name)+"\nMontant : <b>"+money(amount)+"</b>\nNouveau solde : <b>"+money(BigInt(sender.bank_balance)-amount)+"</b>"+(memo?"\nMotif : "+esc(memo):""),{parse_mode:"HTML"});
- }catch(e){await c.query("ROLLBACK");console.error("[money] bank transfer failed",e);await ctx.reply("Le virement n'a pas abouti. Aucun débit n'a été conservé.");}finally{c.release();}
+  const newBalance=balance-amount;
+  await ctx.reply("<b>✓ TRANSFERT EFFECTUÉ</b>\\nDestinataire : "+esc(recipient.display_name)+"\\nOrigine : "+(source==="cash"?"Espèces":"Compte bancaire")+"\\nMontant : <b>"+money(amount)+"</b>\\nNouveau solde : <b>"+money(newBalance)+"</b>",{parse_mode:"HTML"});
+ }catch(e){await c.query("ROLLBACK");console.error("[money] transfer failed",e);await ctx.reply("Le virement n'a pas abouti. Aucun débit n'a été conservé.");}finally{c.release();}
 }
 
 export async function payCommand(ctx:Context){
