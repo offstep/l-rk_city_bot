@@ -148,6 +148,7 @@ export async function bankCommand(ctx:Context,override?:{op:string;a?:string;b?:
   [Markup.button.callback("➕ Déposer 500","bank:deposit:500"),Markup.button.callback("➕ 2 000","bank:deposit:2000")],
   [Markup.button.callback("➖ Retirer 500","bank:withdraw:500"),Markup.button.callback("➖ 2 000","bank:withdraw:2000")],
   [Markup.button.callback("💳 Crédit 1 000 · 7 j","bank:loan:1000:7"),Markup.button.callback("💳 Crédit 5 000 · 14 j","bank:loan:5000:14")],
+  [Markup.button.callback("↗️ Effectuer un virement","bank:transfer")],
   [Markup.button.callback("📋 Mes contrats","quick:contracts"),Markup.button.callback("🏙️ Menu","quick:menu")]
  ]);
  await ctx.reply("<b>🏦 TON COMPTE BANCAIRE</b>\n<code>━━━━━━━━━━━━━━━━</code>\n💵 Espèces : <b>"+money(p.cash)+"</b>\n🏦 Compte courant : <b>"+money(p.bank_balance)+"</b>\n\n<b>💳 CRÉDITS EN COURS</b>\n"+(loans.rows.map(x=>"#"+x.id+" · "+(x.status==="defaulted"?"⚠️ EN DÉFAUT":"EN COURS")+"\nCapital : "+money(x.principal)+" · "+x.interest_rate+" % · "+x.term_days+" j\nProchaine échéance : "+(x.next_due?new Date(x.next_due).toLocaleDateString("fr-FR")+" · "+money(x.next_amount??"0"):"aucune")+"\nReste : <b>"+money(BigInt(x.remaining)+BigInt(x.penalty_balance))+"</b>").join("\n\n")||"Aucun crédit en cours.")+"\n\n<b>OFFRES</b> · 7 j : 6 % · 14 j : 10 % · 30 j : 16 %\nLimite de crédit : <b>"+money(calculateCreditLimit(p.level,p.reputation))+"</b>\n\n<i>Choisis une opération rapide ci-dessous. Les commandes restent disponibles pour les autres montants et virements.</i>",{parse_mode:"HTML",...bankKeyboard});
