@@ -84,3 +84,43 @@ export async function cityCallback(ctx:Context){
  if(data.startsWith("city:inspect:")){await ctx.answerCbQuery();await cityDetails(ctx,data.slice("city:inspect:".length));}
  else if(data.startsWith("city:travel:")){await ctx.answerCbQuery();await travelToDistrict(ctx,data.slice("city:travel:".length));}
 }
+
+
+const worlds=[
+ {key:"underworld",label:"🌑 Monde criminel",defaultDistrict:"underground",description:"Gangs, cartels, réseaux clandestins et marchés parallèles."},
+ {key:"high_society",label:"💎 Haute société",defaultDistrict:"monaco",description:"Prestige, grandes fortunes, clubs privés et influence."},
+ {key:"corporate",label:"🏢 Monde corporate",defaultDistrict:"the-district",description:"Entreprises, finance, carrières et pouvoir économique."},
+ {key:"citizen",label:"🏘️ Monde lambda",defaultDistrict:"babi",description:"Vie quotidienne, petits métiers, commerces et ascension sociale."}
+] as const;
+export function worldSelectionKeyboard(){
+ return Markup.inlineKeyboard([
+  [Markup.button.callback("🌑 Monde criminel","world:choose:underworld")],
+  [Markup.button.callback("💎 Haute société","world:choose:high_society")],
+  [Markup.button.callback("🏢 Corporate","world:choose:corporate")],
+  [Markup.button.callback("🏘️ Citoyens lambda","world:choose:citizen")]
+ ]);
+}
+export async function chooseWorldCommand(ctx:Context,key:string){
+ if(!ctx.from)return;
+ const world=worlds.find(w=>w.key===key);if(!world){await ctx.answerCbQuery("Univers invalide.");return;}
+ const c=await pool.connect();
+ try{
+  await c.query("BEGIN");
+  const r=await c.query<{name:string;slug:string}>(`UPDATE players p SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3 FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND p.home_world_id IS NULL AND d.world_class=$3 RETURNING d.name,d.slug`,[ctx.from.id,world.defaultDistrict,world.key]);
+  if(!r.rows[0]){await c.query("ROLLBACK");const e=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);await ctx.answerCbQuery(e.rows[0]?.world_class?"Ton univers est déjà verrouillé.":"Choix impossible.");return;}
+  await c.query("INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",[ctx.from.id,world.key]);
+  await c.query("COMMIT");await ctx.answerCbQuery("Univers verrouillé.");
+  await ctx.reply("<b>"+world.label+"</b>\nTu commences à "+safe(r.rows[0].name)+".\n\n"+world.description+"\n\nTon univers est permanent, mais tu peux voyager librement dans toutes les villes de LÜRK CITY. Pour changer d'univers, utilise /worldchange : une peine de prison et une remise à zéro s'appliquent.",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("🗺️ Explorer toutes les villes","quick:city")],[Markup.button.callback("🏙️ Ouvrir le menu","quick:menu")]])});
+ }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+}
+export async function worldSelectionGate(ctx:Context):Promise<boolean>{
+ if(!ctx.from)return false;
+ const text=((ctx.message as {text?:string}|undefined)?.text??"").trim();
+ const cb=ctx.callbackQuery&&"data" in ctx.callbackQuery?ctx.callbackQuery.data:"";
+ if(text.startsWith("/start")||cb.startsWith("world:choose:"))return false;
+ const r=await pool.query<{selected:boolean}>("SELECT world_class IS NOT NULL AS selected FROM players WHERE telegram_id=$1",[ctx.from.id]);
+ if(r.rows[0]?.selected)return false;
+ if(cb)await ctx.answerCbQuery("Choisis d'abord ton univers.");
+ await ctx.reply("<b>🌍 Choisis ton univers</b>\nCe choix définit ton point de départ et ton identité sociale.",{parse_mode:"HTML",...worldSelectionKeyboard()});
+ return true;
+}
