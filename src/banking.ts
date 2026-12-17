@@ -79,7 +79,7 @@ export async function bankCommand(ctx:Context){
   });
   if(result==="level")await ctx.reply("Niveau 3 requis pour demander un crédit.");
   else if(result==="active")await ctx.reply("Tu as déjà un crédit en cours ou en défaut. Régularise-le avant une nouvelle demande.");
-  else if(typeof result==="object"&&result!==null&&"limit" in result)await ctx.reply("Montant supérieur à ta limite actuelle : "+money(result.limit)+". Consulte /bank loan pour les offres.");
+  else if(typeof result==="object"&&result!==null&&"limit" in result)await ctx.reply("Montant supérieur à ta limite actuelle : "+money(result.limit??0n)+". Consulte /bank loan pour les offres.");
   else if(typeof result==="object"&&result!==null&&"plan" in result)await ctx.reply("💳 <b>Crédit accordé #"+result.id+"</b>\nMontant reçu : "+money(n)+"\nIntérêts : "+result.rate+" %\nTotal à rembourser : <b>"+money(result.total)+"</b>\n\n"+result.plan.map((x)=>"Échéance "+x.installmentNo+" : "+money(x.amountDue)+" · "+x.dueAt.toLocaleDateString("fr-FR")).join("\n")+"\n\nUtilise /bank repay "+result.id+" montant pour rembourser.",{parse_mode:"HTML"});
   return;
  }
