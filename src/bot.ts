@@ -111,7 +111,7 @@ bot.action(/^contract:claim:([a-z0-9_-]+)$/,async ctx=>{await ctx.answerCbQuery(
 bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);
 bot.action(/^city:page:(\d+)$/,cityCallback);
 bot.action(/^worldchange:confirm:(underworld|high_society|corporate|citizen)$/,worldChangeCallback);
-bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
+bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|draw_weapon|deescalate|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });
 bot.action(/^npc:(talk|recruit|negotiate):([0-9a-f-]{36})$/,async ctx=>{
