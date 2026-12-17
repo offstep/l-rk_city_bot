@@ -24,7 +24,7 @@ function optionsFor(e:DialogueRow,turn:number):{id:Choice;label:string}[]{
  if(e.influence>=45||e.reputation>=25) options.push({id:"challenge",label:"♟️ Poser une question directe"});
  if(turn>=1) options.push({id:"prove",label:"⭐ Faire mes preuves"});
  options.push({id:"leave",label:"🚶 Mettre fin à la conversation"});
- return options.slice(0,5).concat(options.includes({id:"leave",label:"🚶 Mettre fin à la conversation"})?[]:[]);
+ return [...options.slice(0,4),{id:"leave",label:"🚶 Mettre fin à la conversation"}];
 }
 
 function responseFor(e:DialogueRow,choice:Choice,turn:number,mode:Mode){
