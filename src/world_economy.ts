@@ -134,6 +134,8 @@ export async function propertyCommand(ctx:Context){
    const q=await c.query<{name:string;price:string;owner_player_id:string|null;owner_npc_id:string|null;is_listed:boolean}>(`SELECT name,asking_price::text price,owner_player_id,owner_npc_id,is_listed FROM city_properties WHERE id=$1 FOR UPDATE`,[id]);
    const x=q.rows[0];if(!x||!x.is_listed){await c.query("ROLLBACK");await ctx.reply("Ce bien n'est pas en vente.");return;}
    if(x.owner_player_id===p.id){await c.query("ROLLBACK");await ctx.reply("Tu possèdes déjà ce bien.");return;}
+   const activeLease=await c.query("SELECT 1 FROM city_property_leases WHERE property_id=$1 AND status='active'",[id]);
+   if(activeLease.rowCount){await c.query("ROLLBACK");await ctx.reply("Ce bien est actuellement loué et ne peut pas être vendu.");return;}
    const f=await c.query<{cash:string}>(`SELECT cash::text FROM players WHERE id=$1 FOR UPDATE`,[p.id]);
    if(!f.rows[0]||BigInt(f.rows[0].cash)<BigInt(x.price)){await c.query("ROLLBACK");await ctx.reply("Fonds insuffisants. Prix : "+money(x.price));return;}
    await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[x.price,p.id]);
@@ -147,7 +149,7 @@ export async function propertyCommand(ctx:Context){
  if(op==="rent"){
   if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Usage : /property rent ID");return;}
   const c=await pool.connect();try{await c.query("BEGIN");
-   const q=await c.query<{name:string;rent:string;owner_player_id:string|null}>(`SELECT p.name,p.monthly_rent::text rent,p.owner_player_id FROM city_properties p WHERE p.id=$1 AND p.owner_player_id IS DISTINCT FROM $2 FOR UPDATE`,[id,p.id]);
+   const q=await c.query<{name:string;rent:string;owner_player_id:string|null;owner_npc_id:string|null}>(`SELECT p.name,p.monthly_rent::text rent,p.owner_player_id,p.owner_npc_id FROM city_properties p WHERE p.id=$1 AND p.owner_player_id IS DISTINCT FROM $2 FOR UPDATE`,[id,p.id]);
    const x=q.rows[0];if(!x){await c.query("ROLLBACK");await ctx.reply("Bien introuvable ou tu en es propriétaire.");return;}
    const active=await c.query("SELECT 1 FROM city_property_leases WHERE property_id=$1 AND status='active'",[id]);
    if(active.rowCount){await c.query("ROLLBACK");await ctx.reply("Ce bien est déjà loué.");return;}
@@ -155,6 +157,7 @@ export async function propertyCommand(ctx:Context){
    if(!funds.rows[0]||BigInt(funds.rows[0].cash)<BigInt(x.rent)){await c.query("ROLLBACK");await ctx.reply("Il faut au moins un mois de loyer : "+money(x.rent));return;}
    await c.query("UPDATE players SET cash=cash-$1 WHERE id=$2",[x.rent,p.id]);
    if(x.owner_player_id)await c.query("UPDATE players SET cash=cash+$1 WHERE id=$2",[x.rent,x.owner_player_id]);
+   if(x.owner_npc_id)await c.query("UPDATE npc_characters SET wealth=COALESCE(wealth,0)+$1 WHERE id=$2",[x.rent,x.owner_npc_id]);
    await c.query("INSERT INTO city_property_leases(property_id,tenant_player_id,monthly_rent,last_paid_at) VALUES($1,$2,$3,NOW())",[id,p.id,x.rent]);
    await c.query("UPDATE city_properties SET updated_at=NOW() WHERE id=$1",[id]);
    await c.query("COMMIT");await ctx.reply(`🔑 <b>BAIL SIGNÉ</b>\n${esc(x.name)}\nPremier loyer payé : ${money(x.rent)}\nProchaine échéance dans 30 jours.`,{parse_mode:"HTML"});
