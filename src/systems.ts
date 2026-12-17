@@ -14,7 +14,7 @@ export async function sendCommand(ctx:Context){
  if(!username){await ctx.reply("Utilisation : /transfer @pseudo montant [cash|bank]\nOu crypto : /transfer @pseudo crypto BTC quantité");return;}
  const cryptoMode=(modeOrAmount??"").toLowerCase()==="crypto";
  const amount=cryptoMode?0n:(modeOrAmount&&/^\\d{1,15}$/.test(modeOrAmount)?BigInt(modeOrAmount):0n);
- const source=(quantityOrSource??"bank").toLowerCase();
+ const source=(amountOrAsset??"bank").toLowerCase();
  if(!cryptoMode&&(amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER)||!["cash","bank"].includes(source))){
   await ctx.reply("Utilisation : /transfer @pseudo montant cash\n/transfer @pseudo montant bank\nExemple crypto : /transfer @pseudo crypto BTC 2");return;
  }
