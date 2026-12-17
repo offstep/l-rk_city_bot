@@ -1,4 +1,5 @@
 import type { Context } from "telegraf";
+import { Markup } from "telegraf";
 import { pool } from "./db.js";
 
 const money=(v:string|number|bigint)=>new Intl.NumberFormat("fr-FR").format(Number(v))+" ₡";
@@ -81,12 +82,13 @@ export async function contractsCommand(ctx:Context){
  (SELECT COUNT(*)::text FROM player_actions a WHERE a.player_id=pc.player_id AND a.action_type=ANY(CASE WHEN pc.action_type='business_created' THEN ARRAY['business_created'] WHEN pc.action_type='money_transfer' THEN ARRAY['money_transfer','money_payment'] WHEN pc.action_type='daily' THEN ARRAY['daily_reward','npc_intervention'] ELSE ARRAY[pc.action_type] END) AND a.created_at>=pc.assigned_on::timestamptz AND a.created_at<pc.assigned_on::timestamptz+INTERVAL '1 day') progress
  FROM player_contracts pc WHERE pc.player_id=$1 AND pc.assigned_on=CURRENT_DATE ORDER BY pc.id`,[p.id]);
  const lines=rows.rows.map(x=>{const done=Number(x.progress)>=x.target_count;return `<b>${done?"✅":"◈"} ${esc(x.title)}</b>\n${esc(x.description)}\nProgression : ${Math.min(Number(x.progress),x.target_count)}/${x.target_count} · Récompense : <b>${money(x.reward)}</b>\n${x.claimed_at?"<i>Récompense déjà récupérée</i>":done?`/contract claim ${x.contract_code}`:"<i>Continue tes activités pour avancer.</i>"}`;});
- await ctx.reply("<b>📋 CONTRATS DU JOUR</b>\n<code>────────────────────</code>\nLes contrats sont renouvelés chaque jour. Ils progressent avec tes actions réelles.\n\n"+lines.join("\n\n"),{parse_mode:"HTML"});
+ const claimButtons=rows.rows.filter(x=>Number(x.progress)>=x.target_count&&!x.claimed_at).map(x=>[Markup.button.callback("🎁 Réclamer · "+x.title,"contract:claim:"+x.contract_code)]);
+ await ctx.reply("<b>📋 CONTRATS DU JOUR</b>\n<code>────────────────────</code>\nLes contrats sont renouvelés chaque jour. Ils progressent avec tes actions réelles.\n\n"+lines.join("\n\n"),{parse_mode:"HTML",...Markup.inlineKeyboard([...claimButtons,[Markup.button.callback("🏙️ Menu principal","quick:menu")]])});
 }
 
 export async function claimContractCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
- const code=args(ctx)[0];if(!code){await ctx.reply("Utilisation : /contract claim shift");return;}
+ const code=args(ctx)[1];if(!code){await ctx.reply("Utilisation : /contract claim shift");return;}
  const c=await pool.connect();try{
   await c.query("BEGIN");
   const r=await c.query<{id:string;reward:string;title:string;action_type:string;target_count:number;assigned_on:Date;claimed_at:Date|null}>( "SELECT id,reward::text,title,action_type,target_count,assigned_on,claimed_at FROM player_contracts WHERE player_id=$1 AND contract_code=$2 AND assigned_on=CURRENT_DATE FOR UPDATE",[p.id,code]);
