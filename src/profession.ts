@@ -3,7 +3,7 @@ import { Markup } from "telegraf";
 import { pool } from "./db.js";
 
 const roles = {
- lawyer: { label: "Avocat", icon: "⚖️", task: "Préparer un dossier juridique", pay: 420, xp: 32, worlds: ["corporate","high_society","citizen"] },
+ lawyer: { label: "Avocat", icon: "⚖️", task: "Préparer un dossier juridique", pay: 420, xp: 32, worlds: ["corporate","high_society","citizen","underworld"] },
  doctor: { label: "Médecin", icon: "🩺", task: "Effectuer une consultation", pay: 380, xp: 30, worlds: ["corporate","high_society","citizen"] },
  journalist: { label: "Journaliste", icon: "📰", task: "Réaliser un reportage", pay: 320, xp: 28, worlds: ["corporate","high_society","citizen"] },
  trader: { label: "Trader", icon: "📈", task: "Analyser le marché", pay: 460, xp: 34, worlds: ["corporate","high_society","underworld"] },
@@ -63,7 +63,7 @@ async function professionWork(ctx:Context){
 }
 async function lawyerCases(ctx:Context){
  const p=await getPlayer(ctx);if(!p)return;
- const r=await pool.query<{id:string;display_name:string;charge:string;hearing_at:Date}>( "SELECT c.id,p.display_name,c.charge,c.hearing_at FROM court_cases c JOIN players p ON p.id=c.player_id WHERE c.status='pending' AND c.player_id<>$1 AND c.defense_lawyer_player_id IS NULL ORDER BY c.hearing_at ASC LIMIT 8",[p.id]);
+ const r=await pool.query<{id:string;display_name:string;charge:string;hearing_at:Date}>("SELECT c.id,target.display_name,c.charge,c.hearing_at FROM court_cases c JOIN players target ON target.id=c.player_id WHERE c.status='pending' AND c.player_id<>$1 AND target.world_class=$2 AND c.defense_lawyer_player_id IS NULL ORDER BY c.hearing_at ASC LIMIT 8",[p.id,p.world_class]);
  if(!r.rows.length){await ctx.reply("Aucun dossier disponible pour le moment.");return;}
  const buttons=r.rows.map(x=>[Markup.button.callback("Dossier #"+x.id+" · "+x.display_name.slice(0,18),"profession:defend:"+x.id)]);
  await ctx.reply("<b>⚖️ DOSSIERS À DÉFENDRE</b>\nChaque défense rapporte une prime et de l'expérience métier.\n\n"+r.rows.map(x=>"#"+x.id+" · "+esc(x.display_name)+"\n"+esc(x.charge)+" · Audience "+new Date(x.hearing_at).toLocaleString("fr-FR")).join("\n\n"),{parse_mode:"HTML",...Markup.inlineKeyboard([...buttons,[Markup.button.callback("↩️ Retour métier","quick:profession")]])});
@@ -73,7 +73,7 @@ async function defendCase(ctx:Context,id:number){
  if(!Number.isSafeInteger(id)||id<1){await ctx.reply("Dossier invalide.");return;}
  const prof=await pool.query("SELECT 1 FROM player_professions WHERE player_id=$1 AND profession='lawyer'",[p.id]);
  if(!prof.rowCount){await ctx.reply("Seuls les avocats peuvent prendre un dossier.");return;}
- const r=await pool.query<{id:string;charge:string;display_name:string}>("UPDATE court_cases c SET defense_lawyer_player_id=$1 FROM players target WHERE c.id=$2 AND c.player_id=target.id AND c.player_id<>$1 AND c.status='pending' AND c.defense_lawyer_player_id IS NULL RETURNING c.id,c.charge,target.display_name",[p.id,id]);
+ const r=await pool.query<{id:string;charge:string;display_name:string}>("UPDATE court_cases c SET defense_lawyer_player_id=$1 FROM players target WHERE c.id=$2 AND c.player_id=target.id AND c.player_id<>$1 AND target.world_class=$3 AND c.status='pending' AND c.defense_lawyer_player_id IS NULL RETURNING c.id,c.charge,target.display_name",[p.id,id,p.world_class]);
  if(!r.rows[0]){await ctx.reply("Ce dossier n'est plus disponible.");return;}
  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'lawyer_case_taken',$2::jsonb)",[p.id,JSON.stringify({case_id:id})]);
  await ctx.reply("⚖️ Tu es officiellement l'avocat de "+esc(r.rows[0].display_name)+" dans le dossier #"+id+". Tu recevras ta rémunération à la clôture de l'audience.");
