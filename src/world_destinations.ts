@@ -1,7 +1,8 @@
 import type { Context } from "telegraf";
 import { Markup } from "telegraf";
 import { pool } from "./db.js";
-import { uiHeader } from "./format.js";
+import { uiHeader, uiMeter } from "./format.js";
+
 const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const stories:Record<string,string>={
  babi:"Vie locale, commerces, services et réseaux de quartier.",
@@ -24,43 +25,72 @@ const stories:Record<string,string>={
  underground:"Réseaux clandestins et économie souterraine."
 };
 const level=(n:number)=>n>=75?"Élevé":n>=45?"Modéré":"Faible";
-const bar=(n:number)=>"▰".repeat(Math.round(n/10))+"▱".repeat(10-Math.round(n/10));
+const worldLabel:Record<string,string>={underworld:"🌑 Monde criminel",high_society:"💎 Haute société",corporate:"🏢 Corporate",citizen:"🏘️ Citoyen"};
+const worldIcon:Record<string,string>={underworld:"🌑",high_society:"💎",corporate:"🏢",citizen:"🏘️"};
+const meter=(n:number)=>uiMeter(n,100,10);
+async function show(ctx:Context,text:string,extra:any){
+ if(ctx.callbackQuery) await ctx.editMessageText(text,{parse_mode:"HTML",...extra});
+ else await ctx.reply(text,{parse_mode:"HTML",...extra});
+}
 async function cityDetails(ctx:Context,slug:string){
  const r=await pool.query<{id:string;slug:string;name:string;description:string;security_level:number;crime_level:number;economic_activity:number;development_level:number;city_growth_rate:string;world_class:string;mayor:string|null;population:string|null}>(
  `SELECT d.id::text,d.slug,d.name,d.description,d.security_level,d.crime_level,d.economic_activity,d.development_level,d.city_growth_rate::text,d.world_class,
   (SELECT p.display_name FROM city_government_offices o JOIN players p ON p.id=o.player_id WHERE o.office_type='mayor' AND o.district_id=d.id AND o.active AND o.term_ends_at>NOW() LIMIT 1) mayor,
   (SELECT resident_count::text FROM city_population_pools cp WHERE cp.district_id=d.id) population
  FROM districts d WHERE d.slug=$1`,[slug]);
- const d=r.rows[0];if(!d){await ctx.reply("Ville introuvable.");return;}
- const klass:Record<string,string>={underworld:"🌑 Criminel",high_society:"💎 Haute société",corporate:"🏢 Corporate",citizen:"🏘️ Lambda"};
- await ctx.reply(uiHeader("🏙️",d.name)+
-  "\n"+safe(stories[d.slug]??d.description)+
-  "\n\nUnivers d'origine : "+(klass[d.world_class]??"Inconnu")+
-  "\nPopulation : "+(d.population?Number(d.population).toLocaleString("fr-FR"):"Non renseignée")+
-  "\n\n🛡️ Sécurité : "+d.security_level+"/100 · "+level(d.security_level)+"\n"+bar(d.security_level)+
-  "\n🚨 Criminalité : "+d.crime_level+"/100 · "+level(d.crime_level)+"\n"+bar(d.crime_level)+
-  "\n💹 Économie : "+d.economic_activity+"/100 · "+level(d.economic_activity)+"\n"+bar(d.economic_activity)+
-  "\n🏗️ Développement : "+d.development_level+"/100\n"+bar(d.development_level)+
-  "\n📈 Croissance horaire : "+Number(d.city_growth_rate).toFixed(2)+"%"+
-  "\n👑 Maire : "+(d.mayor?safe(d.mayor):"Élection à organiser"),
-  {parse_mode:"HTML",...Markup.inlineKeyboard([
-   [Markup.button.callback("🚕 Voyager ici","city:travel:"+d.slug)],
-   [Markup.button.callback("🗺️ Toutes les villes","quick:city"),Markup.button.callback("🏙️ Menu","quick:menu")]
-  ])});
+ const d=r.rows[0];if(!d){await ctx.reply("Quartier introuvable.");return;}
+ const population=d.population?Number(d.population).toLocaleString("fr-FR"):"Non renseignée";
+ const text=
+  uiHeader("📍",d.name,"FICHE DU DISTRICT · LÜRK CITY")+
+  "<blockquote>"+safe(stories[d.slug]??d.description)+"</blockquote>"+
+  "\n<b>IDENTITÉ DU QUARTIER</b>\n"+
+  (worldIcon[d.world_class]??"🏙️")+" Univers : <b>"+(worldLabel[d.world_class]??"Non classé")+"</b>\n"+
+  "👥 Population : <b>"+population+"</b>\n"+
+  "👑 Maire : <b>"+(d.mayor?safe(d.mayor):"Poste vacant")+"</b>\n\n"+
+  "<b>INDICATEURS LOCAUX</b>\n"+
+  "🛡️ Sécurité  <b>"+d.security_level+"/100</b> · "+level(d.security_level)+"\n<code>"+meter(d.security_level)+"</code>\n"+
+  "🚨 Criminalité  <b>"+d.crime_level+"/100</b> · "+level(d.crime_level)+"\n<code>"+meter(d.crime_level)+"</code>\n"+
+  "💹 Économie  <b>"+d.economic_activity+"/100</b>\n<code>"+meter(d.economic_activity)+"</code>\n"+
+  "🏗️ Développement  <b>"+d.development_level+"/100</b>\n<code>"+meter(d.development_level)+"</code>\n"+
+  "📈 Croissance : <b>"+Number(d.city_growth_rate).toFixed(2)+" % / h</b>\n\n"+
+  "<i>Les indicateurs décrivent l'environnement du jeu et influencent l'ambiance de chaque district.</i>";
+ await show(ctx,text,Markup.inlineKeyboard([
+  [Markup.button.callback("🚕 Voyager ici · 50 ₡","city:travel:"+d.slug)],
+  [Markup.button.callback("← Carte des quartiers","city:page:0"),Markup.button.callback("⌂ Menu","quick:menu")]
+ ]));
 }
-export async function cityCommand(ctx:Context){
- const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/);
+export async function cityCommand(ctx:Context,page=0){
+ const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\\s+/);
  const slug=text[1]?.toLowerCase();
  if(slug){await cityDetails(ctx,slug);return;}
  const r=await pool.query<{slug:string;name:string;world_class:string;security_level:number;crime_level:number;economic_activity:number;development_level:number}>(
   "SELECT slug,name,world_class,security_level,crime_level,economic_activity,development_level FROM districts ORDER BY name");
- const group:Record<string,string>={underworld:"🌑 Monde criminel",high_society:"💎 Haute société",corporate:"🏢 Monde corporate",citizen:"🏘️ Monde lambda"};
- 
- const intro="<b>🗺️ TOUTES LES VILLES DE LÜRK CITY</b>\nTu peux visiter librement toutes les villes, quel que soit ton univers. Sélectionne une ville pour voir ses indicateurs et voyager.";
- const grouped=r.rows.reduce((acc,d)=>{(acc[d.world_class]??=[]).push(d);return acc;},{} as Record<string,typeof r.rows>);
- const sections=Object.entries(grouped).map(([k,items])=>"<b>"+group[k]+"</b>\n"+items.map(d=>"• "+safe(d.name)+" — 🛡️ "+d.security_level+" · 🚨 "+d.crime_level+" · 💹 "+d.economic_activity+" · 🏗️ "+d.development_level).join("\n")).join("\n\n");
- const buttons=r.rows.map(d=>[Markup.button.callback("🏙️ "+d.name,"city:inspect:"+d.slug)]);
- await ctx.reply(intro+"\n\n"+sections,{parse_mode:"HTML",...Markup.inlineKeyboard(buttons.concat([[Markup.button.callback("🏙️ Menu rapide","quick:menu")]]))});
+ if(!r.rows.length){await ctx.reply("Aucun quartier n'est disponible pour le moment.");return;}
+ const pageSize=6;const pages=Math.ceil(r.rows.length/pageSize);const current=Math.max(0,Math.min(page,pages-1));
+ const visible=r.rows.slice(current*pageSize,(current+1)*pageSize);
+ const average=(key:"security_level"|"crime_level"|"economic_activity")=>Math.round(r.rows.reduce((sum,d)=>sum+d[key],0)/r.rows.length);
+ const header=uiHeader("🗺️","LÜRK CITY","ATLAS URBAIN · "+r.rows.length+" DISTRICTS")+
+  "<blockquote>18 territoires. 18 atmosphères. Une seule ville à conquérir.\nChoisis un quartier pour découvrir son profil et t'y rendre.</blockquote>"+
+  "<b>APERÇU DE LA MÉTROPOLE</b>\n"+
+  "🛡️ Sécurité moyenne <b>"+average("security_level")+"/100</b>\n"+
+  "🚨 Criminalité moyenne <b>"+average("crime_level")+"/100</b>\n"+
+  "💹 Activité économique <b>"+average("economic_activity")+"/100</b>\n\n"+
+  "<b>EXPLORER LES QUARTIERS</b>\n<i>Page "+(current+1)+" / "+pages+" · Sélectionne un district</i>\n";
+ const lines=visible.map(d=>
+  (worldIcon[d.world_class]??"📍")+" <b>"+safe(d.name)+"</b>  <i>"+(worldLabel[d.world_class]??"District")+"</i>\n"+
+  "🛡️ "+d.security_level+"  ·  🚨 "+d.crime_level+"  ·  💹 "+d.economic_activity+"  ·  🏗️ "+d.development_level
+ ).join("\n\n");
+ const cityButtons: any[]=[];
+ for(let i=0;i<visible.length;i+=2){
+  const pair=visible.slice(i,i+2).map(d=>Markup.button.callback((worldIcon[d.world_class]??"📍")+" "+d.name,"city:inspect:"+d.slug));
+  cityButtons.push(pair);
+ }
+ const nav=[];
+ if(current>0)nav.push(Markup.button.callback("‹ Précédent","city:page:"+(current-1)));
+ nav.push(Markup.button.callback("· "+(current+1)+"/"+pages+" ·","city:page:"+current));
+ if(current<pages-1)nav.push(Markup.button.callback("Suivant ›","city:page:"+(current+1)));
+ const keyboard=Markup.inlineKeyboard([...cityButtons,...(nav.length?[nav]:[]),[Markup.button.callback("⌂ Menu principal","quick:menu")]]);
+ await show(ctx,header+lines+"\n\n<code>🛡 Sécurité   🚨 Criminalité   💹 Économie   🏗 Développement</code>",keyboard);
 }
 export async function travelToDistrict(ctx:Context,slug:string){
  if(!ctx.from)return;
@@ -83,6 +113,7 @@ export async function cityCallback(ctx:Context){
  const data=ctx.callbackQuery&&"data" in ctx.callbackQuery?ctx.callbackQuery.data:"";
  if(data.startsWith("city:inspect:")){await ctx.answerCbQuery();await cityDetails(ctx,data.slice("city:inspect:".length));}
  else if(data.startsWith("city:travel:")){await ctx.answerCbQuery();await travelToDistrict(ctx,data.slice("city:travel:".length));}
+ else if(data.startsWith("city:page:")){await ctx.answerCbQuery();await cityCommand(ctx,Number(data.slice("city:page:".length))||0);}
 }
 
 
