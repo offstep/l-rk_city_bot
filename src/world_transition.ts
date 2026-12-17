@@ -34,8 +34,8 @@ export async function worldChangeCallback(ctx:Context){
   if(player.world_change_target){await c.query("ROLLBACK");await ctx.answerCbQuery("Un transfert est déjà en cours.");return;}
   const gang=await c.query<{boss:boolean}>(`SELECT EXISTS(SELECT 1 FROM player_npc_gangs m JOIN npc_gangs g ON g.id=m.gang_id WHERE m.player_id=$1 AND g.gang_type='cartel' AND m.member_rank IN ('boss','leader','chef','cartel_boss')) boss`,[player.id]);
   const cartelBoss=!!gang.rows[0]?.boss;const hours=cartelBoss?168:24;
-  await c.query("UPDATE players SET world_change_target=$1,world_change_ready_at=NOW()+($2::text||' hours')::interval,jailed_until=NOW()+($2::text||' hours')::interval,jail_reason=$3,jail_count=jail_count+1,ever_jailed=TRUE WHERE id=$4",
-   [world.key,hours,cartelBoss?"Peine de prison après abandon de la direction d'un cartel et changement d'univers.":"Peine de prison pour changement d'univers.",player.id]);
+  await c.query("UPDATE players SET world_change_target=$1,world_change_ready_at=NOW()+($2::text||' hours')::interval,world_change_sentence_hours=$2,world_change_cartel_leader=$5,jailed_until=NOW()+($2::text||' hours')::interval,jail_reason=$3,jail_count=jail_count+1,ever_jailed=TRUE WHERE id=$4",
+   [world.key,hours,cartelBoss?"Peine de prison après abandon de la direction d'un cartel et changement d'univers.":"Peine de prison pour changement d'univers.",player.id,cartelBoss]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'world_change_started',$2::jsonb)",[player.id,JSON.stringify({from:player.world_class,to:world.key,sentence_hours:hours,cartel_boss:cartelBoss})]);
   await c.query("COMMIT");
   await ctx.answerCbQuery("Peine enregistrée.");
@@ -47,7 +47,7 @@ async function completeWorldChange(ctx:Context,playerId:string,target:string,fro
  const c=await pool.connect();
  try{
   await c.query("BEGIN");
-  const locked=await c.query<{id:string;world_change_target:string|null;world_change_ready_at:Date|null;jailed_until:Date|null}>("SELECT id::text,world_change_target,world_change_ready_at,jailed_until FROM players WHERE id=$1 FOR UPDATE",[playerId]);
+  const locked=await c.query<{id:string;world_change_target:string|null;world_change_ready_at:Date|null;world_change_sentence_hours:number|null;world_change_cartel_leader:boolean;jailed_until:Date|null}>("SELECT id::text,world_change_target,world_change_ready_at,world_change_sentence_hours,world_change_cartel_leader,jailed_until FROM players WHERE id=$1 FOR UPDATE",[playerId]);
   const p=locked.rows[0];if(!p||p.world_change_target!==target||!p.world_change_ready_at||new Date(p.world_change_ready_at).getTime()>Date.now()||p.jailed_until&&new Date(p.jailed_until).getTime()>Date.now()){
    await c.query("ROLLBACK");await ctx.reply("Ta peine n'est pas encore terminée.");return;
   }
@@ -77,10 +77,10 @@ async function completeWorldChange(ctx:Context,playerId:string,target:string,fro
    jailed_until=NULL,jail_reason=NULL,jail_count=0,last_police_check_at=NULL,
    charisma=10,discipline=10,street_smarts=10,endurance=10,perception=10,
    negotiation=10,leadership=10,dexterity=10,last_daily_at=NULL,last_work_at=NULL,
-   world_change_target=NULL,world_change_ready_at=NULL
+   world_change_target=NULL,world_change_ready_at=NULL,world_change_sentence_hours=NULL,world_change_cartel_leader=FALSE
    WHERE id=$3`,[d.rows[0].id,target,playerId]);
-  await c.query("INSERT INTO player_world_transfers(player_id,from_world,to_world,sentence_hours,cartel_leader,assets_confiscated) VALUES($1,$2,$3,0,FALSE,$4::jsonb)",
-   [playerId,from,target,JSON.stringify(assets.rows[0]??{})]);
+  await c.query("INSERT INTO player_world_transfers(player_id,from_world,to_world,sentence_hours,cartel_leader,assets_confiscated) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
+   [playerId,from,target,p.world_change_sentence_hours??0,p.world_change_cartel_leader,JSON.stringify(assets.rows[0]??{})]);
   await c.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'world_change_completed',$2::jsonb)",[playerId,JSON.stringify({from,to:target,assets:assets.rows[0]})]);
   await c.query("COMMIT");
   await ctx.reply("<b>🌍 NOUVELLE VIE</b>\nTu as rejoint "+world.label+".\n\nTes anciens biens ont été confisqués. Tu repars avec 1 000 ₡, niveau 1 et des statistiques de base.\n\nBienvenue dans ta nouvelle vie.",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("🏙️ Ouvrir le menu","quick:menu")],[Markup.button.callback("🗺️ Explorer les villes","quick:city")]])});
