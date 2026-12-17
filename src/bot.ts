@@ -4,7 +4,7 @@ import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
-import { demographyCommand, electionsCommand, governmentCommand } from "./politics.js";
+import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
@@ -33,6 +33,7 @@ bot.use(async (ctx,next)=>{
  if(chatId) void ctx.telegram.sendChatAction(chatId,"typing").catch(()=>undefined);
  return next();
 });
+bot.use(async (ctx,next)=>{ await runPoliticsTick(); return next(); });
 bot.use(policeGate);
 bot.start(startCommand);
 bot.command("help",helpCommand);
