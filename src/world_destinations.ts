@@ -134,7 +134,7 @@ export async function chooseWorldCommand(ctx:Context,key:string){
   }
   const savedRow=r.rows[0];
   await client.query(
-   "INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",
+   "INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2::text) FROM players WHERE telegram_id=$1",
    [ctx.from.id,world.key]);
   await client.query("COMMIT");
   selected=savedRow;
