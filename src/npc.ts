@@ -157,6 +157,8 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const e=result.rows[0];
  if(!e){await ctx.answerCbQuery("Cette rencontre n'est plus disponible.",{show_alert:true});return;}
  if(e.status!=="open"){await ctx.answerCbQuery("Cette conversation est déjà terminée.",{show_alert:true});return;}
+ const remembered=await pool.query<{memory_text:string}>("SELECT memory_text FROM npc_memory_events WHERE npc_id=$1 AND player_id=$2 ORDER BY importance DESC,created_at DESC LIMIT 3",[e.npc_id,e.player_id]);
+ const rememberedText=remembered.rows.map(x=>x.memory_text).filter(Boolean);
  const skill=action==="talk"?e.charisma*0.45+e.intelligence*0.35+e.perception*0.20:
   action==="recruit"?e.leadership*0.30+e.discipline*0.25+e.intelligence*0.25+e.reputation*0.20:
   action==="negotiate"?e.negotiation*0.35+e.charisma*0.25+e.street_smarts*0.20+e.reputation*0.20:
@@ -214,6 +216,7 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
    if(amount>0n){await pool.query("INSERT INTO npc_business_investments(npc_id,business_id,amount,terms) VALUES($1,$2,$3,'Investissement obtenu par relation PNJ') ON CONFLICT(npc_id,business_id) DO UPDATE SET amount=npc_business_investments.amount+EXCLUDED.amount,status='active'",[e.npc_id,business.rows[0].id,amount.toString()]);await pool.query("UPDATE city_businesses SET treasury=treasury+$1 WHERE id=$2",[amount.toString(),business.rows[0].id]);await pool.query("UPDATE npc_characters SET wealth=GREATEST(0,wealth-$1) WHERE id=$2",[amount.toString(),e.npc_id]);extra+="\n\n🏢 Investissement de "+Number(amount).toLocaleString("fr-FR")+" ₡ dans "+esc(business.rows[0].name)+".";}
   }else{outcome="Partenariat reporté";delta=0;extra+="\n\nTu dois posséder une entreprise pour conclure un partenariat financier.";}
  }
+ if(rememberedText.length)extra+="\\n\\n🧠 <i>Le personnage se souvient : "+rememberedText.map(esc).join(" · ")+"</i>";
  await pool.query("UPDATE npc_conversations SET status='closed',action=$2,outcome=$3,closed_at=NOW() WHERE id=$1 AND status='open'",[encounterId,action,outcome]);
  await pool.query("INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,$2,$3,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",[encounterId,"conversation_"+action,outcome+": "+extra]);
  const trustDelta=consequence!=="none"?-10:action==="threaten"?(score>=threshold?-3:-6):score>=threshold+20?4:score>=threshold?1:-3;
