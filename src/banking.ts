@@ -211,7 +211,7 @@ export async function criminalBankCommand(ctx:Context){
 export async function blackMarketCommand(ctx:Context){
  const p=await getPlayer(ctx);if(!p){await ctx.reply("Utilise /start.");return;}
  const [sub,idRaw,qtyRaw]=args(ctx);
- const qty=qtyRaw&&/^\\d{1,2}$/.test(qtyRaw)?Number(qtyRaw):1;
+ const qty=qtyRaw?( /^\\d{1,2}$/.test(qtyRaw)?Number(qtyRaw):0):1;
  const validId=Number.isSafeInteger(Number(idRaw))&&Number(idRaw)>0;
  const eligible=(seller:{min_level:number;min_reputation:number;required_path:string|null})=>
   p.level>=seller.min_level&&p.reputation>=seller.min_reputation&&(!seller.required_path||p.social_path===seller.required_path);
