@@ -60,6 +60,14 @@ export async function npcCommand(ctx:Context){
   const lines=visible.rows.map(n=>`🤖 <b>${esc(npcLabel(n))}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
   await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>────────────────────</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires des personnes connues",{parse_mode:"HTML"});return;
  }
+
+ if(raw==="routines"||raw==="ville"){
+  const live=await pool.query<{display_name:string;role:string;current_activity:string;current_district_slug:string;energy:number}>(
+   "SELECT n.display_name,n.role,s.current_activity,s.current_district_slug,s.energy FROM npc_routine_states s JOIN npc_characters n ON n.id=s.npc_id WHERE n.status='active' ORDER BY s.current_activity,n.influence DESC,n.display_name LIMIT 18");
+  const activityLabels:Record<string,string>={sleep:"dort",home:"chez lui",work:"travaille",commute:"en déplacement",patrol:"patrouille",briefing:"en briefing",reporting:"rédige ses rapports",networking:"rencontre ses contacts",market:"gère ses affaires",night_work:"activité nocturne",leisure:"en détente",social:"sortie",investigation:"en enquête",research:"en recherche",errands:"en déplacement"};
+  const lines=live.rows.map(x=>"<b>"+esc(x.display_name)+"</b> · "+esc(x.role)+"\n"+(activityLabels[x.current_activity]??esc(x.current_activity))+" · "+esc(districtName(x.current_district_slug))+" · Énergie "+x.energy+"/100");
+  await ctx.reply("<b>🌆 LÜRK CITY — VIE DES PNJ</b>\n<code>────────────────────</code>\nLes habitants suivent leurs horaires, se déplacent entre leur domicile et leurs activités, et se rencontrent dans les mêmes quartiers.\n\n"+(lines.join("\n\n")||"Les routines seront visibles après le prochain cycle de simulation.")+"\n\n<i>Les horaires évoluent à chaque cycle de simulation.</i>",{parse_mode:"HTML"});return;
+ }
  if(raw==="agenda"){
   const lines=visible.rows.map(n=>`<b>${esc(npcLabel(n))}</b> · ${esc(districtName(n.district_slug))}\n🕒 ${esc(n.active_hours)} · ${esc(n.activity_days)}`);
   await ctx.reply("<b>🗓️ PRÉSENCES CONNUES</b>\n\n"+lines.join("\n\n")+"\n\n<i>Les horaires sont des fenêtres de présence possibles. Les apparitions rares dépendent aussi des conditions du monde.</i>",{parse_mode:"HTML"});return;
@@ -212,6 +220,8 @@ export async function npcEncounterAction(ctx:Context,action:EncounterAction,enco
  const respectDelta=consequence!=="none"?-8:action==="threaten"?(score>=threshold?3:-4):score>=threshold+20?3:score>=threshold?1:-2;
  const fearDelta=consequence!=="none"?12:action==="threaten"&&score>=threshold?8:action==="threaten"?4:-1;
  const memoryLine=action+" : "+outcome;
+ await pool.query("INSERT INTO npc_memory_events(npc_id,player_id,event_type,memory_text,importance) VALUES($1,$2,$3,$4,$5)",
+  [e.npc_id,e.player_id,"player_"+action,outcome+" — "+extra,consequence!=="none"?5:score>=threshold+20?4:2]);
  await pool.query("INSERT INTO npc_player_relationships(npc_id,player_id,trust,respect,fear,familiarity,favors_owed,last_interaction_at,memory_summary) VALUES($1,$2,$3,$4,$5,1,$6,NOW(),$7) ON CONFLICT(npc_id,player_id) DO UPDATE SET trust=LEAST(100,GREATEST(-100,npc_player_relationships.trust+EXCLUDED.trust)),respect=LEAST(100,GREATEST(-100,npc_player_relationships.respect+EXCLUDED.respect)),fear=LEAST(100,GREATEST(0,npc_player_relationships.fear+EXCLUDED.fear)),familiarity=LEAST(100,npc_player_relationships.familiarity+1),favors_owed=npc_player_relationships.favors_owed+EXCLUDED.favors_owed,last_interaction_at=NOW(),memory_summary=LEFT(CONCAT_WS(' | ',NULLIF(npc_player_relationships.memory_summary,''),EXCLUDED.memory_summary),500),updated_at=NOW()",
  [e.npc_id,e.player_id,trustDelta,respectDelta,fearDelta,action==="favor"&&score>=threshold?1:0,memoryLine]);
 
@@ -266,6 +276,7 @@ export async function npcQuickReply(ctx:Context,encounterId:string,choice:"prove
   leave:{player:"Je repasserai plus tard.",npc:"« À ta convenance. La porte n'est pas fermée. »",delta:0}
  } as const;
  const selected=replies[choice];
+ await pool.query("INSERT INTO npc_memory_events(npc_id,player_id,event_type,memory_text,importance) VALUES($1,$2,'player_quick_reply',$3,1)",[c.npc_id,c.player_id,selected.player+" — "+selected.npc]);
  await pool.query("UPDATE players SET reputation=GREATEST(0,LEAST(100,reputation+$2)) WHERE id=$1",[c.player_id,selected.delta]);
  await pool.query(
   "INSERT INTO npc_interactions(npc_id,player_id,interaction_type,outcome,district_slug) SELECT npc_id,player_id,'npc_quick_reply',$2,n.district_slug FROM npc_conversations c JOIN npc_characters n ON n.id=c.npc_id WHERE c.id=$1",
