@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS city_economic_events(
 CREATE INDEX IF NOT EXISTS idx_city_economic_events_district_time ON city_economic_events(district_id,occurred_at DESC);
 
 ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_target TEXT;
-ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_ready_at TIMESTAMPTZ;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_ready_at TIMESTAMPTZ;\nALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_sentence_hours INTEGER;\nALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_cartel_leader BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS player_world_transfers(
  id BIGSERIAL PRIMARY KEY,
  player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
