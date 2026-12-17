@@ -111,7 +111,8 @@ function memoryFor(choice:DialogueChoice,mode:Mode,world:string|null,district:st
  const summary=`tu as choisi de ${action} pendant une ${modes[mode]}${place?` à ${place}`:""}`;
  const memoryType:Record<DialogueChoice,string>={
   ask:"question",share:"confidence",offer:"offer",challenge:"challenge",
-  help:"cooperation",business:"business",prove:"commitment"
+  help:"cooperation",business:"business",prove:"commitment",
+  draw_weapon:"threat",deescalate:"deescalation"
  };
  const importance:Record<DialogueChoice,number>={ask:1,share:2,offer:3,challenge:3,help:4,business:3,prove:4};
  return {summary:`Lors de votre dernière rencontre, ${summary}`,memoryType:memoryType[choice],importance:importance[choice]};
