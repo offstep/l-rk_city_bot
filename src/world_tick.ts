@@ -1,5 +1,6 @@
 import { pool } from "./db.js";
 import { bot } from "./bot.js";
+import { resolveNpcRoutine } from "./npc_routines.js";
 
 const money=(n:string|number|bigint)=>new Intl.NumberFormat("fr-FR").format(Number(n))+" ₡";
 const escapeHtml=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -11,14 +12,33 @@ export async function runNpcWorldTick(){
  let npcActions=0,outreach=0,banking=0,investments=0,securityBills=0;
  const residents=await pool.query<{id:string;display_name:string;category:string;wealth:string;influence:number;district_slug:string;public_goal:string}>(
   "SELECT id,display_name,category,wealth::text,influence,district_slug,public_goal FROM npc_characters WHERE status='active' ORDER BY id");
+ const routineHour=tickHour.getUTCHours();
+ const routineDay=tickHour.getUTCDay();
  for(const n of residents.rows){
-  const category=n.category.toLowerCase();
-  const base=category==="business"||category==="corporate"?260:category==="underworld"?190:category==="authority"?100:category==="media"?150:category==="cyber"?175:80;
-  const income=BigInt(base+Math.floor(n.influence*2));
-  const activity=category==="authority"?"patrol":category==="underworld"?"networking":category==="business"||category==="corporate"?"commercial_deal":category==="media"?"investigation":category==="cyber"?"research":"daily_work";
-  await pool.query("UPDATE npc_characters SET wealth=wealth+$1,last_action_at=NOW() WHERE id=$2",[income.toString(),n.id]);
-  await pool.query("INSERT INTO npc_world_actions(npc_id,action_type,summary,impact,district_slug) VALUES($1,$2,$3,$4,$5)",[n.id,activity,n.display_name+" poursuit son objectif : "+n.public_goal,Math.max(1,Math.floor(n.influence/20)),n.district_slug]);
-  npcActions++;
+  const state=await pool.query<{home_district_slug:string;work_district_slug:string;current_district_slug:string;current_activity:string;energy:number}>(
+   "SELECT home_district_slug,work_district_slug,current_district_slug,current_activity,energy FROM npc_routine_states WHERE npc_id=$1",[n.id]);
+  const previous=state.rows[0];
+  const home=previous?.home_district_slug||n.district_slug||"central";
+  const work=previous?.work_district_slug||(n.category==="business"||n.category==="corporate"?"financial-district":n.category==="authority"?"downtown":n.category==="underworld"?"black-alley":n.category==="cyber"?"industrial-zone":home);
+  const plan=resolveNpcRoutine({id:n.id,category:n.category,homeDistrict:home,workDistrict:work,hourUtc:routineHour,dayOfWeekUtc:routineDay});
+  await pool.query(
+   "INSERT INTO npc_routine_states(npc_id,home_district_slug,work_district_slug,current_district_slug,current_activity,mood,energy,last_tick_hour,updated_at) VALUES($1,$2,$3,$4,$5,$6,GREATEST(0,LEAST(100,80+$7)),$8,NOW()) ON CONFLICT(npc_id) DO UPDATE SET current_district_slug=EXCLUDED.current_district_slug,current_activity=EXCLUDED.current_activity,mood=EXCLUDED.mood,energy=GREATEST(0,LEAST(100,npc_routine_states.energy+$7)),last_tick_hour=EXCLUDED.last_tick_hour,updated_at=NOW()",
+   [n.id,home,work,plan.district,plan.activity,plan.mood,plan.energyDelta,tickHour]);
+  const moved=!previous||previous.current_district_slug!==plan.district||previous.current_activity!==plan.activity;
+  if(moved){
+   await pool.query("INSERT INTO npc_world_actions(npc_id,action_type,summary,impact,district_slug) VALUES($1,$2,$3,$4,$5)",
+    [n.id,plan.activity,n.display_name+" "+plan.description,Math.max(1,Math.floor(n.influence/25)),plan.district]);
+   npcActions++;
+  }
+  const income=BigInt(plan.income+Math.floor(n.influence/10));
+  if(income>0n)await pool.query("UPDATE npc_characters SET wealth=wealth+$1,last_action_at=NOW() WHERE id=$2",[income.toString(),n.id]);
+ }
+ // NPCs sharing a district and compatible activities gradually build social ties.
+ const encounters=await pool.query<{npc_a_id:string;npc_b_id:string}>(
+  "INSERT INTO npc_routine_encounters(tick_hour,npc_a_id,npc_b_id,district_slug,activity) SELECT $1,a.npc_id,b.npc_id,a.current_district_slug,a.current_activity FROM npc_routine_states a JOIN npc_routine_states b ON b.current_district_slug=a.current_district_slug AND b.npc_id>a.npc_id AND b.current_activity IN ('networking','leisure','social','market','patrol','work','investigation') WHERE a.last_tick_hour=$1 AND b.last_tick_hour=$1 AND a.current_activity IN ('networking','leisure','social','market','patrol','work','investigation') ON CONFLICT DO NOTHING RETURNING npc_a_id,npc_b_id",
+  [tickHour]);
+ for(const pair of encounters.rows){
+  await pool.query("UPDATE npc_relationships SET intensity=LEAST(100,intensity+1),status=CASE WHEN status='broken' THEN status WHEN intensity+1>=25 AND status='strained' THEN 'active' ELSE status END,updated_at=NOW() WHERE (npc_a_id=$1 AND npc_b_id=$2) OR (npc_a_id=$2 AND npc_b_id=$1)",[pair.npc_a_id,pair.npc_b_id]);
  }
  // NPCs become customers of the first operating bank once one exists.
  const bank=await pool.query<{id:string;name:string}>("SELECT id,name FROM city_institutions WHERE institution_type='bank' AND status='active' ORDER BY created_at,id LIMIT 1");
