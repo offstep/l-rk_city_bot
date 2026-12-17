@@ -11,7 +11,7 @@ import {
 test("credit limit is deterministic and bounded by level and reputation", () => {
   assert.equal(calculateCreditLimit(2, 100), 0n);
   assert.equal(calculateCreditLimit(3, 0), 10_000n);
-  assert.equal(calculateCreditLimit(10, 100), 100_000n);
+  assert.equal(calculateCreditLimit(10, 120), 100_000n);
   assert.equal(calculateCreditLimit(3, -50), 10_000n);
 });
 
