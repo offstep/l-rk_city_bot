@@ -17,8 +17,12 @@ CREATE TABLE IF NOT EXISTS city_economic_events(
 );
 CREATE INDEX IF NOT EXISTS idx_city_economic_events_district_time ON city_economic_events(district_id,occurred_at DESC);
 
-ALTER TABLE players DROP CONSTRAINT IF EXISTS players_social_path_check;\nALTER TABLE players ADD CONSTRAINT players_social_path_check CHECK (social_path IN ('corporate','high_society','underworld','citizen'));\nALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_target TEXT;
-ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_ready_at TIMESTAMPTZ;\nALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_sentence_hours INTEGER;\nALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_cartel_leader BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE players DROP CONSTRAINT IF EXISTS players_social_path_check;
+ALTER TABLE players ADD CONSTRAINT players_social_path_check CHECK (social_path IN ('corporate','high_society','underworld','citizen'));
+ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_target TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_ready_at TIMESTAMPTZ;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_sentence_hours INTEGER;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS world_change_cartel_leader BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS player_world_transfers(
  id BIGSERIAL PRIMARY KEY,
  player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -79,7 +83,9 @@ ALTER TABLE city_government_offices ADD CONSTRAINT city_government_offices_scope
  OR (office_type='legislative' AND district_id IS NULL AND seat_number BETWEEN 1 AND 12 AND world_class IS NULL)
  OR (office_type='president' AND district_id IS NULL AND seat_number IS NULL AND world_class IS NULL)
 );
-DROP INDEX IF EXISTS idx_city_office_district_active;\nCREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_district_type_active ON city_government_offices(office_type,district_id) WHERE active AND office_type IN ('district_chief','mayor');\nCREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_prime_minister_active
+DROP INDEX IF EXISTS idx_city_office_district_active;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_district_type_active ON city_government_offices(office_type,district_id) WHERE active AND office_type IN ('district_chief','mayor');
+CREATE UNIQUE INDEX IF NOT EXISTS idx_city_office_prime_minister_active
  ON city_government_offices(world_class) WHERE active AND office_type='prime_minister';
 
 ALTER TABLE city_government_actions DROP CONSTRAINT IF EXISTS city_government_actions_action_type_check;
