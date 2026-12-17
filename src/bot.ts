@@ -19,6 +19,8 @@ import { courtCommand } from "./court.js";
 import { pathCommand } from "./paths.js";
 import { gangsCommand, streetCommand, gangOffersCommand, gangJoinCommand } from "./gangs.js";
 import { careerCommand, acceptJobCommand, maybeCareerOffer } from "./career.js";
+import { professionCommand, professionCallback } from "./profession.js";
+import { quickMenuCommand, quickAction } from "./quick_menu.js";
 import {
  businessesCommand,createBusinessCommand,dailyCommand,helpCommand,intelCommand,
  leaderboardCommand,menuCommand,newsCommand,
@@ -38,7 +40,9 @@ bot.use(async (ctx,next)=>{ if(await worldSelectionGate(ctx)) return; return nex
 bot.use(policeGate);
 bot.start(startCommand);
 bot.command("help",helpCommand);
-bot.command("menu",menuCommand);
+bot.command("menu",quickMenuCommand);
+bot.command("profession",professionCommand);
+bot.command("metier",professionCommand);
 bot.command("profile",profileCommand);
 bot.command("bank",bankCommand);
 bot.command("crimebank",criminalBankCommand);
@@ -86,7 +90,10 @@ bot.command("intel",intelCommand);
 bot.command("news",newsCommand);
 bot.command("npc",npcCommand);
 bot.command("stats",playerStatsCommand);
-bot.action(/^world:choose:([a-z-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
+bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!); });
+bot.action(/^profession:/,professionCallback);
+bot.action(/^quick:/,quickAction);
+bot.action(/^city:travel:([a-z-]+)$/,async ctx=>{await ctx.answerCbQuery();const slug=ctx.match[1];await ctx.telegram.sendMessage(ctx.chat!.id,"/travel "+slug);});
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
  await npcDialogueReply(ctx,ctx.match[1]!,ctx.match[2] as "ask"|"share"|"offer"|"challenge"|"help"|"business"|"prove"|"leave");
 });
