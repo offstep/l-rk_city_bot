@@ -101,7 +101,7 @@ export async function npcDialogueStart(ctx:Context,mode:Mode,id:string){
  await pool.query("UPDATE npc_conversations SET action=$2,outcome=COALESCE(outcome,'') WHERE id=$1",[id,mode]);
  await ctx.answerCbQuery(e.memories.length?"Il se souvient de votre histoire.":"Conversation ouverte.");
  await ctx.editMessageText(
-  `🤖 <b>${esc(e.display_name.toUpperCase())} — ${modes[mode].toUpperCase()}</b>\n\n<b>${esc(e.display_name)} :</b> ${esc(opening)}${memoryLine(e)}\n\n<i>Relation : ${esc(relationshipLine(e))}</i>\n\n<b>Que fais-tu ?</b>`,
+  `🤖 <b>${esc(e.display_name.toUpperCase())} — ${modes[mode].toUpperCase()}</b>\n\n<b>${esc(e.display_name)} :</b> ${esc(opening)}\n\n<i>Relation : ${esc(relationshipLine(e))}</i>\n\n<b>Que fais-tu ?</b>`,
   {parse_mode:"HTML",reply_markup:keyboard(e,0)});
 }
 
@@ -115,21 +115,6 @@ function memoryFor(choice:DialogueChoice,mode:Mode,npcName:string,world:string|n
  };
  const importance:Record<DialogueChoice,number>={ask:1,share:2,offer:3,challenge:3,help:4,business:3,prove:4};
  return {summary:`Lors de votre dernière rencontre, ${summary}`,memoryType:memoryType[choice],importance:importance[choice]};
-}
-
-function applyDelta(playerId:string,delta:RelationshipDelta){
- return pool.query(
-  `INSERT INTO npc_player_relationships(player_id,npc_id,trust,respect,affinity,fear,familiarity,interaction_count,last_interaction_at)
-   VALUES($1,$2,$3,$4,$5,$6,1,1,NOW())
-   ON CONFLICT(player_id,npc_id) DO UPDATE SET
-    trust=GREATEST(-100,LEAST(100,npc_player_relationships.trust+$3)),
-    respect=GREATEST(-100,LEAST(100,npc_player_relationships.respect+$4)),
-    affinity=GREATEST(-100,LEAST(100,npc_player_relationships.affinity+$5)),
-    fear=GREATEST(0,LEAST(100,npc_player_relationships.fear+$6)),
-    familiarity=LEAST(100,npc_player_relationships.familiarity+1),
-    interaction_count=npc_player_relationships.interaction_count+1,
-    last_interaction_at=NOW(),updated_at=NOW()`,
-  [playerId,(delta as RelationshipDelta & {npcId?:string}).npcId??"",delta.trust,delta.respect,delta.affinity,delta.fear]);
 }
 
 export async function npcDialogueReply(ctx:Context,id:string,choice:Choice){
