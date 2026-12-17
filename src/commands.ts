@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import { pool } from "./db.js";
 import { formatInteger, uiHeader, UI_RULE } from "./format.js";
 import { refreshTitles } from "./titles.js";
+import { worldSelectionKeyboard } from "./world_destinations.js";
 
 const bar = UI_RULE;
 const money = (v: string | number | bigint) => `${formatInteger(v)} ₡`;
@@ -126,6 +127,11 @@ export async function startCommand(ctx:Context){
   ]);
  } catch (error) {
   console.warn("[telegram] Unable to sync command menu", error instanceof Error ? error.message : "unknown error");
+ }
+ const selectedWorld=await pool.query<{name:string|null}>(`SELECT d.name FROM players p LEFT JOIN districts d ON d.id=p.home_world_id WHERE p.telegram_id=$1`,[u.id]);
+ if(!selectedWorld.rows[0]?.name){
+  await ctx.reply(`<b>🌍 CHOISIS TON MONDE</b>\\n\\nTu dois choisir ton territoire avant de commencer. Ce choix est définitif : aucun changement volontaire de monde ne sera possible.\\n\\nSélectionne ton monde :`,{parse_mode:"HTML",...worldSelectionKeyboard()});
+  return;
  }
  const welcome=`<b>🏙️ BIENVENUE À LÜRK CITY</b>\n<code>${bar}</code>\n\nSalut <b>${safe(u.first_name)}</b>.\n\nUne ville vivante. Des fortunes à bâtir. Des alliances à négocier. Des secrets à découvrir.\n\n<i>La ville n’attend personne. À toi d’y laisser ta trace.</i>\n\n<code>ACCÈS AUTORISÉ • CITOYEN ENREGISTRÉ</code>`;
  await animatedReveal(ctx,["<b>🏙️ LÜRK CITY</b>\n<code>Connexion au réseau urbain ░░░░░░</code>","<b>🌃 LÜRK CITY</b>\n<code>Synchronisation du dossier citoyen ▰▰▰░░░</code>","<b>🔓 ACCÈS AUTORISÉ</b>\n<code>Citoyen identifié • Session ouverte</code>"],welcome,keyboard());
