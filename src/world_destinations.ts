@@ -1,4 +1,5 @@
 import type { Context } from "telegraf";
+import { Markup } from "telegraf";
 import { pool } from "./db.js";
 import { uiHeader, UI_RULE } from "./format.js";
 
@@ -47,4 +48,50 @@ export async function travelCommand(ctx:Context){
  await pool.query("UPDATE players SET cash=cash-50,district_id=$1 WHERE id=$2",[d.rows[0].id,player.id]);
  await pool.query("INSERT INTO player_actions(player_id,action_type,payload) VALUES($1,'travel',$2::jsonb)",[player.id,JSON.stringify({district:d.rows[0].name,cost:50})]);
  await ctx.reply(`🚕 Tu arrives à <b>${safe(d.rows[0].name)}</b>. Frais : 50 ₡.`,{parse_mode:"HTML"});
+}
+
+
+const worldChoices=[
+ ["babi","🌆 Babi"],["molenbeek","🏘️ Molenbeek"],["belgrade","🌃 Belgrade"],
+ ["monaco","💎 Monaco"],["paname","🗼 Paname"],["the-district","🏙️ The District"],
+ ["marrakech","🕌 Marrakech"],["bamenda","🌄 Bamenda"],["lyon","🍽️ Lyon"],
+ ["cocody","🌴 Cocody"],["douala","⚓ Douala"],["chelsea","🎩 Chelsea"],["madrid","⚽ Madrid"]
+] as const;
+
+export function worldSelectionKeyboard(){
+ return Markup.inlineKeyboard(worldChoices.map(([slug,label])=>Markup.button.callback(label,"world:choose:"+slug)),{columns:2});
+}
+
+export async function chooseWorldCommand(ctx:Context,slug:string){
+ if(!ctx.from)return;
+ const c=await pool.connect();
+ try{
+  await c.query("BEGIN");
+  const chosen=await c.query<{name:string;slug:string}>(`UPDATE players p SET home_world_id=d.id,district_id=d.id
+   FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND d.slug=ANY($3::text[])
+    AND p.home_world_id IS NULL RETURNING d.name,d.slug`,[ctx.from.id,slug,worldChoices.map(x=>x[0])]);
+  if(chosen.rowCount){
+   await c.query("INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",[ctx.from.id,slug]);
+   await c.query("COMMIT");
+   await ctx.answerCbQuery("Monde verrouillé.");
+   await ctx.reply(`<b>🌍 Monde choisi : ${safe(chosen.rows[0]!.name)}</b>\nCe choix est définitif. Tu ne peux pas changer volontairement de monde. Bienvenue dans ton territoire.`,{parse_mode:"HTML"});
+   return;
+  }
+  await c.query("ROLLBACK");
+  const existing=await pool.query<{name:string}>(`SELECT d.name FROM players p LEFT JOIN districts d ON d.id=p.home_world_id WHERE p.telegram_id=$1`,[ctx.from.id]);
+  await ctx.answerCbQuery(existing.rows[0]?.name?"Ton monde est déjà verrouillé.":"Choix invalide.");
+  if(existing.rows[0]?.name)await ctx.reply(`Ton monde est déjà verrouillé sur <b>${safe(existing.rows[0].name)}</b>. Aucun changement volontaire n'est possible.`,{parse_mode:"HTML"});
+ }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+}
+
+export async function worldSelectionGate(ctx:Context):Promise<boolean>{
+ if(!ctx.from)return false;
+ const text=((ctx.message as {text?:string}|undefined)?.text??"").trim();
+ const callbackData=ctx.callbackQuery&&"data" in ctx.callbackQuery?ctx.callbackQuery.data:"";
+ if(text.startsWith("/start")||callbackData.startsWith("world:choose:"))return false;
+ const r=await pool.query<{selected:boolean}>(`SELECT home_world_id IS NOT NULL AS selected FROM players WHERE telegram_id=$1`,[ctx.from.id]);
+ if(r.rows[0]?.selected)return false;
+ if(callbackData)await ctx.answerCbQuery("Choisis d'abord ton monde.");
+ await ctx.reply("<b>🌍 Choisis ton monde pour commencer</b>\n\nCe choix détermine ton territoire de départ. Il est définitif : tu ne pourras pas changer volontairement de monde.\n\nSélectionne ton monde :",{parse_mode:"HTML",...worldSelectionKeyboard()});
+ return true;
 }
