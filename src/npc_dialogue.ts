@@ -25,17 +25,19 @@ const labels:Record<DialogueChoice,string>={
 
 function optionsFor(e:DialogueRow,turn:number):{id:Choice;label:string}[]{
  const options:{id:Choice;label:string}[]=[];
+ const dembe=/dembe/i.test(e.display_name);
+ const dangerous=e.category==="underworld"||dembe||/violent|agressif|hostile/i.test(e.temperament);
  if(turn===0) options.push({id:"ask",label:"❓ En savoir plus"});
- options.push({id:"share",label:"🗣️ Parler de mes intentions"});
+ if(e.action==="recruit"||turn>=1) options.push({id:"prove",label:"⭐ Faire mes preuves"});
+ options.push({id:"share",label:"🗣️ Parler franchement"});
  if(e.category==="business"||e.category==="corporate"||e.category==="media") options.push({id:"business",label:"💼 Parler affaires"});
  if(e.category==="underworld"||e.category==="cyber"||e.category==="resident") options.push({id:"offer",label:"🤝 Proposer un service"});
  if(e.category==="authority"||/méfiant|hostile|strict/i.test(e.temperament)) options.push({id:"help",label:"🧾 Coopérer / apporter une preuve"});
  if(e.influence>=45||e.reputation>=25) options.push({id:"challenge",label:"♟️ Poser une question directe"});
- if(turn>=1) options.push({id:"prove",label:"⭐ Faire mes preuves"});
- const unique=options.slice(0,4);
+ if(dangerous){ options.push({id:"draw_weapon",label:"🔫 Dégainer une arme"}); options.push({id:"deescalate",label:"🖐️ Désamorcer la tension"}); }
+ const unique=options.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).slice(0,5);
  return [...unique,{id:"leave",label:"🚶 Mettre fin à la conversation"}];
 }
-
 function keyboard(e:DialogueRow,turn:number){
  const rows=optionsFor(e,turn).map(x=>[{text:x.label,callback_data:`npc:reply:${e.id}:${x.id}`}]);
  return {inline_keyboard:rows};
