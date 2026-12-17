@@ -104,28 +104,70 @@ export async function chooseWorldCommand(ctx:Context,key:string){
  if(!ctx.from)return;
  const world=worlds.find(w=>w.key===key);
  if(!world){await ctx.answerCbQuery("Univers invalide.");return;}
- // Acknowledge the tap immediately: Telegram buttons must stop loading at once.
+ // Acknowledge immediately so Telegram stops showing the button spinner.
  await ctx.answerCbQuery("Enregistrement de ton univers…");
+ let selected:{name:string;slug:string}|null=null;
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
-  const r=await client.query<{name:string;slug:string}>(`UPDATE players p SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3 FROM districts d WHERE p.telegram_id=$1 AND d.slug=$2 AND p.home_world_id IS NULL AND d.world_class=$3 RETURNING d.name,d.slug`,[ctx.from.id,world.defaultDistrict,world.key]);
+  const r=await client.query<{name:string;slug:string}>(
+   `UPDATE players p
+    SET home_world_id=d.id,district_id=d.id,world_class=$3,social_path=$3
+    FROM districts d
+    WHERE p.telegram_id=$1 AND d.slug=$2
+      AND p.home_world_id IS NULL AND p.world_class IS NULL
+      AND d.world_class=$3
+    RETURNING d.name,d.slug`,
+   [ctx.from.id,world.defaultDistrict,world.key]);
   if(!r.rows[0]){
    await client.query("ROLLBACK");
-   const e=await pool.query<{world_class:string|null}>("SELECT world_class FROM players WHERE telegram_id=$1",[ctx.from.id]);
-   await ctx.reply(e.rows[0]?.world_class
+   const existing=await pool.query<{world_class:string|null;district_name:string|null}>(
+    `SELECT p.world_class,d.name AS district_name
+     FROM players p LEFT JOIN districts d ON d.id=p.home_world_id
+     WHERE p.telegram_id=$1`,[ctx.from.id]);
+   const row=existing.rows[0];
+   const message=row?.world_class
     ? "🔒 Ton univers est déjà enregistré. Ce choix ne peut pas être modifié ici."
-    : "⚠️ Impossible d'enregistrer ce choix. Vérifie que ton personnage est créé avec /start, puis réessaie.");
+    : "⚠️ Ton personnage n'a pas encore pu être associé à ce territoire. Lance /start, puis réessaie.";
+   await ctx.reply(message);
    return;
   }
-  await client.query("INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2) FROM players WHERE telegram_id=$1",[ctx.from.id,world.key]);
+  const savedRow=r.rows[0];
+  await client.query(
+   "INSERT INTO player_actions(player_id,action_type,payload) SELECT id,'world_selection',jsonb_build_object('world',$2::text) FROM players WHERE telegram_id=$1",
+   [ctx.from.id,world.key]);
   await client.query("COMMIT");
-  await ctx.reply("<b>"+world.label+"</b>\nTu commences ton aventure à <b>"+safe(r.rows[0].name)+"</b>.\n\n"+world.description+"\n\nTon univers d'origine est permanent. Tu peux néanmoins explorer librement les 18 villes de LÜRK CITY. Un transfert vers un autre univers n'est possible que par le système spécial de changement d'univers, avec une peine de prison et une remise à zéro.",{parse_mode:"HTML",...Markup.inlineKeyboard([[Markup.button.callback("🗺️ Explorer les villes","quick:city")],[Markup.button.callback("🏙️ Ouvrir le menu","quick:menu")]])});
+  selected=savedRow;
  }catch(error){
   await client.query("ROLLBACK").catch(()=>undefined);
-  console.error("[world-selection] Failed to save selection:",error instanceof Error?error.message:"unknown error");
-  await ctx.reply("⚠️ Une erreur a empêché l'enregistrement de ton univers. Réessaie avec les boutons ci-dessous.",{...worldSelectionKeyboard()});
- }finally{client.release();}
+  const detail=error&&typeof error==="object"
+   ? {message:"message" in error?String(error.message):"unknown",code:"code" in error?String(error.code):undefined,detail:"detail" in error?String(error.detail):undefined,constraint:"constraint" in error?String(error.constraint):undefined}
+   : {message:String(error)};
+  console.error("[world-selection] Database save failed:",detail);
+ }finally{
+  client.release();
+ }
+ if(!selected){
+  await ctx.reply("⚠️ L'enregistrement de ton univers a échoué. Réessaie avec les boutons ci-dessous.",{...worldSelectionKeyboard()});
+  return;
+ }
+ const confirmation=
+  "<b>"+safe(world.label)+"</b>\nTu commences ton aventure à <b>"+safe(selected.name)+"</b>.\n\n"+
+  safe(world.description)+"\n\nTon univers d'origine est permanent. Tu peux néanmoins explorer librement les 18 villes de LÜRK CITY. "+
+  "Un transfert vers un autre univers n'est possible que par le système spécial de changement d'univers, avec une peine de prison et une remise à zéro.";
+ const keyboard=Markup.inlineKeyboard([
+  [Markup.button.callback("🗺️ Explorer les villes","quick:city")],
+  [Markup.button.callback("🏙️ Ouvrir le menu","quick:menu")]
+ ]);
+ try{
+  // The database is already committed. Edit the selection message instead of
+  // treating a Telegram display failure as a failed database save.
+  await ctx.editMessageText(confirmation,{parse_mode:"HTML",...keyboard});
+ }catch(displayError){
+  console.error("[world-selection] Saved successfully, but confirmation edit failed:",
+   displayError instanceof Error?displayError.message:String(displayError));
+  await ctx.reply("✅ Ton univers est bien enregistré : "+world.label+" — "+selected.name+".",{...keyboard});
+ }
 }
 export async function worldSelectionGate(ctx:Context):Promise<boolean>{
  if(!ctx.from)return false;
