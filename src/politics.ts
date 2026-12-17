@@ -156,18 +156,18 @@ export async function electionsCommand(ctx:Context){
  }
  if(op==="results"){
   const electionId=Number(kind);
-  const r=await pool.query<{status:string;office_type:string;district:string|null;world_class:string|null;candidate:string;platform:string;votes:string}>(`SELECT e.status,e.office_type,d.name district,e.world_class,p.display_name candidate,c.platform,c.votes::text
+  const r=await pool.query<{status:string;office_type:string;district:string|null;world_class:string|null;candidate_id:string|null;candidate:string;platform:string;votes:string}>(`SELECT e.status,e.office_type,d.name district,e.world_class,c.id::text candidate_id,p.display_name candidate,c.platform,c.votes::text
    FROM city_elections e LEFT JOIN districts d ON d.id=e.district_id LEFT JOIN city_election_candidates c ON c.election_id=e.id
    LEFT JOIN players p ON p.id=c.player_id WHERE e.id=$1 ORDER BY c.votes DESC,c.registered_at`,[electionId]);
   if(!r.rowCount){await ctx.reply("Scrutin introuvable.");return;}
   const first=r.rows[0]!;
   await ctx.reply(`<b>🗳️ SCRUTIN #${electionId} · ${officeLabel(first.office_type)}</b>
 Statut : ${first.status} · ${first.district?esc(first.district):first.world_class?esc(first.world_class):"National"}
-${r.rows.map(x=>`\n<b>${esc(x.candidate??"Candidat")}</b> — ${x.votes??"0"} voix\n<i>${esc(x.platform??"")}</i>`).join("")}`,{parse_mode:"HTML"});return;
+${r.rows.map(x=>`\n<b>${esc(x.candidate??"Candidat")}</b> · ID ${x.candidate_id??"—"} — ${x.votes??"0"} voix\n<i>${esc(x.platform??"")}</i>`).join("")}`,{parse_mode:"HTML"});return;
  }
  const r=await pool.query<{id:string;office_type:string;district:string|null;world_class:string|null;status:string;registration_ends_at:Date;voting_ends_at:Date}>(`SELECT e.id::text,e.office_type,d.name district,e.world_class,e.status,e.registration_ends_at,e.voting_ends_at FROM city_elections e LEFT JOIN districts d ON d.id=e.district_id WHERE e.status IN ('registration','voting') ORDER BY e.created_at DESC LIMIT 30`);
  const rows=r.rows.map(x=>`#${x.id} · ${officeLabel(x.office_type)} ${x.district?"— "+esc(x.district):x.world_class?"— "+esc(x.world_class):"national"} · ${x.status}\nFin candidatures : ${x.registration_ends_at.toLocaleString("fr-FR")} · fin vote : ${x.voting_ends_at.toLocaleString("fr-FR")}`);
- await ctx.reply("<b>🗳️ ÉLECTIONS DE LÜRK CITY</b>\n\n"+(rows.join("\n\n")||"Aucun scrutin ouvert.")+"\n\n<code>/elections open president</code>\n<code>/elections open legislative</code>\n<code>/elections open district_chief</code>\n<code>/elections candidate ID programme...</code>\n<code>/elections vote ID_ELECTION ID_CANDIDAT</code>\n<code>/elections results ID</code>",{parse_mode:"HTML"});
+ await ctx.reply("<b>🗳️ ÉLECTIONS DE LÜRK CITY</b>\n\n"+(rows.join("\n\n")||"Aucun scrutin ouvert.")+"\n\n<code>/elections open mayor</code> — élections municipales dans chaque ville\n<code>/elections open prime_minister</code> — un premier ministre par univers\n<code>/elections open president</code> — président national\n<code>/elections open legislative</code> — Parlement\n<code>/elections candidate ID programme...</code>\n<code>/elections vote ID_ELECTION ID_CANDIDAT</code>\n<code>/elections results ID</code>",{parse_mode:"HTML"});
 }
 export async function governmentCommand(ctx:Context){
  const p=await player(ctx);if(!p){await ctx.reply("Utilise /start pour créer ton citoyen.");return;}
