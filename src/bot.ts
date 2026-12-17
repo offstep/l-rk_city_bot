@@ -1,7 +1,7 @@
 import { Telegraf } from "telegraf";
 import { npcCommand, maybeNpcIntervention, playerStatsCommand } from "./npc.js";
 import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
-import { cityCommand, travelCommand, travelToDistrict, cityCallback, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
+import { cityCommand, travelCommand, cityCallback, worldSelectionGate, chooseWorldCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
