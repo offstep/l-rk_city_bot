@@ -6,7 +6,7 @@ import { cityCommand, travelCommand, cityCallback, worldSelectionGate, chooseWor
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
 import { demographyCommand, electionsCommand, governmentCommand, runPoliticsTick } from "./politics.js";
-import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
+import { bankCommand, bankCallback, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
 import { titlesCommand } from "./titles.js";
@@ -105,6 +105,9 @@ bot.command("stats",playerStatsCommand);
 bot.action(/^world:choose:([a-z_-]+)$/,async ctx=>{ await chooseWorldCommand(ctx,ctx.match[1]!);if(ctx.from){await ctx.telegram.setMyCommands(getWorldCommandList(ctx.match[1]!),{scope:{type:"chat",chat_id:ctx.from.id}});}});
 bot.action(/^profession:/,professionCallback);
 bot.action(/^quick:/,quickAction);
+bot.action(/^bank:(deposit|withdraw):\d{1,15}$/,bankCallback);
+bot.action(/^bank:loan:\d{1,12}:(7|14|30)$/,bankCallback);
+bot.action(/^contract:claim:([a-z0-9_-]+)$/,async ctx=>{await ctx.answerCbQuery();await claimContractCommand(ctx,ctx.match[1]!);});
 bot.action(/^city:(inspect|travel):([a-z-]+)$/,cityCallback);\nbot.action(/^city:page:(\d+)$/,cityCallback);
 bot.action(/^worldchange:confirm:(underworld|high_society|corporate|citizen)$/,worldChangeCallback);
 bot.action(/^npc:reply:([0-9a-f-]{36}):(ask|share|offer|challenge|help|business|prove|leave)$/,async ctx=>{
@@ -118,7 +121,7 @@ bot.command("transfer",sendCommand);
 bot.command("send",sendCommand); // alias historique
 bot.command("pay",payCommand);
 bot.command("contracts",contractsCommand);
-bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/);if(text[1]==="claim"){await claimContractCommand(ctx);}else{await ctx.reply("Utilisation : /contract claim CODE");}});
+bot.command("contract",async ctx=>{const text=((ctx.message as {text?:string}|undefined)?.text??"").trim().split(/\s+/);if(text[1]==="claim"){await claimContractCommand(ctx,text[2]);}else{await ctx.reply("Ouvre /contracts et utilise le bouton « Réclamer » quand un objectif est terminé.");}});
 bot.command("history",historyCommand);
 
 bot.action("menu:profile",async ctx=>{await ctx.answerCbQuery();await profileCommand(ctx);});
