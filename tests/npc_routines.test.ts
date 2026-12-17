@@ -16,7 +16,7 @@ test("NPC routine changes location and activity across the day", () => {
 });
 
 test("underworld NPCs have a different schedule from residents", () => {
-  const base = { id: "npc-crew", homeDistrict: "black-alley", workDistrict: "black-alley", hourUtc: 21, dayOfWeekUtc: 3 };
+  const base = { id: "npc-crew", homeDistrict: "black-alley", workDistrict: "black-alley", hourUtc: 19, dayOfWeekUtc: 3 };
   const criminal = resolveNpcRoutine({ ...base, category: "underworld" });
   const resident = resolveNpcRoutine({ ...base, category: "resident" });
   assert.equal(criminal.activity, "night_work");
