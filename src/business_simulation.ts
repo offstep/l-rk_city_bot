@@ -122,7 +122,7 @@ export async function businessQuickAction(ctx:Context,op:string,id?:string,amoun
  if(op==="create"){
   await ctx.reply("<b>➕ CRÉER TON ENTREPRISE</b>\nConditions : niveau 10 et réputation 50.\n\nEnvoie : <code>/business create Nom | Secteur | Description</code>\nExemple : <code>/business create Nova Labs | Technologie | Solutions numériques</code>",{parse_mode:"HTML"});return;
  }
- if(!id||!/^\\d+$/.test(id)){await ctx.reply("Entreprise introuvable.");return;}
+ if(!id||!/^\d+$/.test(id)){await ctx.reply("Entreprise introuvable.");return;}
  if(op==="staff"||op==="payroll")return businessManageCommand(ctx,{op,args:[id]});
  if(op==="invest"&&amount)return businessManageCommand(ctx,{op,args:[id,amount]});
  const usage:Record<string,string>={
