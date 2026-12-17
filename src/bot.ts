@@ -4,6 +4,7 @@ import { npcDialogueStart, npcDialogueReply } from "./npc_dialogue.js";
 import { cityCommand, travelCommand } from "./world_destinations.js";
 import { config } from "./config.js";
 import { economyCommand, npcCompaniesCommand, propertiesCommand, propertyCommand, populationCommand } from "./world_economy.js";
+import { demographyCommand, electionsCommand, governmentCommand } from "./politics.js";
 import { bankCommand, criminalBankCommand, blackMarketCommand, cityMissionsCommand, claimCityMissionCommand } from "./banking.js";
 import { sendCommand, payCommand, contractsCommand, claimContractCommand, historyCommand } from "./systems.js";
 import { npcRelationsCommand } from "./relationships.js";
@@ -74,7 +75,9 @@ bot.command("org",organizationCommand);
 bot.command("orgs",organizationsCommand);
 bot.command("found",foundInstitutionCommand);
 bot.command("institutions",institutionsCommand);
-bot.command("population",populationCommand);
+bot.command("population",demographyCommand);
+bot.command("elections",electionsCommand);
+bot.command("government",governmentCommand);
 bot.command("titles",titlesCommand);
 
 bot.command("intel",intelCommand);
