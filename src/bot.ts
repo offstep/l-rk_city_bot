@@ -48,13 +48,13 @@ bot.command("help",quickHelpCommand);
 bot.command("aide",quickHelpCommand);
 bot.command("profil",profileCommand);
 bot.command("travail",async ctx=>{const done=await workCommand(ctx);if(done)await maybeCareerOffer(ctx);});
-bot.command("ville",cityCommand);
+bot.command("ville",ctx=>cityCommand(ctx));
 bot.command("gagner",earningCenter);
 bot.command("menu",quickMenuCommand);
 bot.command("profession",professionCommand);
 bot.command("metier",professionCommand);
 bot.command("profile",profileCommand);
-bot.command("bank",bankCommand);
+bot.command("bank",ctx=>bankCommand(ctx));
 bot.command("crimebank",criminalBankCommand);
 bot.command("blackmarket",blackMarketCommand);
 bot.command("market",blackMarketCommand); // raccourci simple du marché noir
@@ -64,7 +64,7 @@ bot.command("daily",async ctx=>{await dailyCommand(ctx);await maybeNpcInterventi
 bot.command("work",async ctx=>{const completed=await workCommand(ctx);if(completed){await maybeCareerOffer(ctx);await maybePolicePatrol(ctx);}await maybeNpcIntervention(ctx,"work");});
 bot.command("career",careerCommand);
 bot.command("jobaccept",acceptJobCommand);
-bot.command("city",cityCommand);
+bot.command("city",ctx=>cityCommand(ctx));
 bot.command("worldchange",worldChangeCommand);
 bot.command("changerunivers",worldChangeCommand);
 bot.command("travel",async ctx=>{await travelCommand(ctx);await maybePolicePatrol(ctx);await maybeNpcIntervention(ctx,"travel");});
