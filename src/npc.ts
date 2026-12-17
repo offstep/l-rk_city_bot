@@ -58,14 +58,14 @@ export async function npcCommand(ctx:Context){
  );
  if(!raw || raw==="liste" || raw==="annuaire"){
   const lines=visible.rows.map(n=>`🤖 <b>${esc(npcLabel(n))}</b> · ${esc(n.role)}\n📍 ${esc(districtName(n.district_slug))} · Influence ${n.influence}/100\n<i>${esc(n.temperament)}</i>`);
-  await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>────────────────────</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires des personnes connues",{parse_mode:"HTML"});return;
+  await ctx.reply("<b>🤖 DOSSIERS DE LA VILLE</b>\n<code>────────────────────</code>\nLes habitants inconnus ne figurent pas encore dans ton répertoire. Explore la ville pour les rencontrer.\n\n"+lines.join("\n\n")+"\n\n<code>/npc nom</code> — ouvrir un dossier\n<code>/npc agenda</code> — horaires connus · <code>/npc routines</code> — activité actuelle de la ville",{parse_mode:"HTML"});return;
  }
 
  if(raw==="routines"||raw==="ville"){
-  const live=await pool.query<{display_name:string;role:string;current_activity:string;current_district_slug:string;energy:number}>(
-   "SELECT n.display_name,n.role,s.current_activity,s.current_district_slug,s.energy FROM npc_routine_states s JOIN npc_characters n ON n.id=s.npc_id WHERE n.status='active' ORDER BY s.current_activity,n.influence DESC,n.display_name LIMIT 18");
+  const live=await pool.query<{display_name:string;role:string;current_activity:string;current_district_slug:string;mood:string;energy:number}>(
+   "SELECT n.display_name,n.role,s.current_activity,s.current_district_slug,s.mood,s.energy FROM npc_routine_states s JOIN npc_characters n ON n.id=s.npc_id WHERE n.status='active' ORDER BY s.current_activity,n.influence DESC,n.display_name LIMIT 18");
   const activityLabels:Record<string,string>={sleep:"dort",home:"chez lui",work:"travaille",commute:"en déplacement",patrol:"patrouille",briefing:"en briefing",reporting:"rédige ses rapports",networking:"rencontre ses contacts",market:"gère ses affaires",night_work:"activité nocturne",leisure:"en détente",social:"sortie",investigation:"en enquête",research:"en recherche",errands:"en déplacement"};
-  const lines=live.rows.map(x=>"<b>"+esc(x.display_name)+"</b> · "+esc(x.role)+"\n"+(activityLabels[x.current_activity]??esc(x.current_activity))+" · "+esc(districtName(x.current_district_slug))+" · Énergie "+x.energy+"/100");
+  const lines=live.rows.map(x=>"<b>"+esc(x.display_name)+"</b> · "+esc(x.role)+"\n"+(activityLabels[x.current_activity]??esc(x.current_activity))+" · "+esc(districtName(x.current_district_slug))+" · "+esc(x.mood)+" · Énergie "+x.energy+"/100");
   await ctx.reply("<b>🌆 LÜRK CITY — VIE DES PNJ</b>\n<code>────────────────────</code>\nLes habitants suivent leurs horaires, se déplacent entre leur domicile et leurs activités, et se rencontrent dans les mêmes quartiers.\n\n"+(lines.join("\n\n")||"Les routines seront visibles après le prochain cycle de simulation.")+"\n\n<i>Les horaires évoluent à chaque cycle de simulation.</i>",{parse_mode:"HTML"});return;
  }
  if(raw==="agenda"){
